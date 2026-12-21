@@ -52,6 +52,18 @@ window.__ModuleLoader__.load({
       return Array.isArray(list) ? list.join('，') : '';
     }
 
+    function alertConfigSignature(value) {
+      const source = value || {};
+      return JSON.stringify({
+        enabled: source.alertsEnabled !== false,
+        rules: (Array.isArray(source.alertRules) ? source.alertRules : []).map((rule) => ({
+          id: rule.id, name: rule.name, keywords: rule.keywords, excludeKeywords: rule.excludeKeywords,
+          excludeSenders: rule.excludeSenders, targets: rule.targets, enabled: rule.enabled !== false,
+          color: rule.color, level: rule.level,
+        })),
+      });
+    }
+
     function alertColorClass(color) {
       return ({ blue: 'primary', green: 'c-green', orange: 'c-orange', red: 'danger', purple: 'c-purple' })[color] || 'primary';
     }
@@ -974,12 +986,13 @@ window.__ModuleLoader__.load({
         alertRules: serializeAlertRules(),
       });
 
-      const saveOnly = async () => {
+      const saveOnly = async (options) => {
         const problem = validateForSave();
         if (problem) {
           setNotice({ kind: 'error', text: problem });
           return false;
         }
+        const alertSignatureBefore = settings ? alertConfigSignature(settings) : '';
         setBusy('saving');
         setNotice(null);
         try {
@@ -993,7 +1006,21 @@ window.__ModuleLoader__.load({
           syncIntervalFromSettings(data.settings);
           syncAlertTexts(data.settings);
           setWatcher(data.watcher || null);
-          setNotice({ kind: 'ok', text: data.settings.monitorEnabled ? '设置已保存，后台监控已应用' : '设置已保存' });
+          let noticeText = data.settings.monitorEnabled ? '设置已保存，后台监控已应用' : '设置已保存';
+          const alertRulesChanged = Boolean(alertSignatureBefore) && alertSignatureBefore !== alertConfigSignature(data.settings);
+          if (alertRulesChanged && !(options && options.skipAlertRescan === true)) {
+            try {
+              const rescan = await apiPost('/alerts/rescan', {});
+              if (rescan.ok === false) throw new Error((rescan.error && rescan.error.message) || '扫描失败');
+              noticeText += `；提醒已按新规则重建（命中 ${rescan.alerts || 0} 条）`;
+              setAlertsTick((value) => value + 1);
+              setDashboardTick((value) => value + 1);
+            } catch (error) {
+              setNotice({ kind: 'error', text: `设置已保存，但按新规则重建提醒失败：${error.message}` });
+              return true;
+            }
+          }
+          setNotice({ kind: 'ok', text: noticeText });
           return true;
         } catch (error) {
           setNotice({ kind: 'error', text: `保存失败：${error.message}` });
@@ -1013,6 +1040,7 @@ window.__ModuleLoader__.load({
           setNotice({ kind: 'error', text: problem });
           return;
         }
+        const alertSignatureBefore = settings ? alertConfigSignature(settings) : '';
         setBusy('running');
         setNotice(null);
         setRunText('');
@@ -1031,6 +1059,16 @@ window.__ModuleLoader__.load({
             setNotice({ kind: 'ok', text: '提取完成' });
             setDashboardTick((value) => value + 1);
             setAlertsTick((value) => value + 1);
+            const alertRulesChanged = Boolean(alertSignatureBefore) && alertSignatureBefore !== alertConfigSignature(saved.settings);
+            if (alertRulesChanged) {
+              try {
+                const rescan = await apiPost('/alerts/rescan', {});
+                if (rescan.ok === false) throw new Error((rescan.error && rescan.error.message) || '扫描失败');
+                setNotice({ kind: 'ok', text: `提取完成；提醒已按新规则重建（命中 ${rescan.alerts || 0} 条）` });
+              } catch (error) {
+                setNotice({ kind: 'error', text: `提取完成，但按新规则重建提醒失败：${error.message}` });
+              }
+            }
           }
           try {
             const stateData = await apiGet('/state');
@@ -1166,7 +1204,7 @@ window.__ModuleLoader__.load({
       const saveRulesAndScan = async () => {
         setAlertBusy('save');
         try {
-          const ok = await saveOnly();
+          const ok = await saveOnly({ skipAlertRescan: true });
           if (!ok) return;
           const data = await apiPost('/alerts/rescan', {});
           if (data.ok === false) throw new Error((data.error && data.error.message) || '扫描失败');
@@ -1959,7 +1997,7 @@ window.__ModuleLoader__.load({
                 h('button', { type: 'button', className: 'wxa-btn', onClick: () => markAlertsRead(), disabled: Boolean(busy) || Boolean(alertBusy) || !unread }, alertBusy === 'read' ? '处理中…' : `全部已读${unread ? `（${unread}）` : ''}`)
               )
             ),
-            h('p', { className: 'wxa-hint' }, '建议先点“预览命中”查看当前规则会命中多少条消息（不会写入提醒）。确认后再点“保存并应用规则”：保存后会重启后台监控用于新采集消息，并重建提醒、重置已读状态。')
+            h('p', { className: 'wxa-hint' }, '建议先点“预览命中”查看当前规则会命中多少条消息（不会写入提醒）。确认后再点“保存并应用规则”：保存后会重启后台监控用于新采集消息，并重建提醒、重置已读状态。顶部的“保存设置”在提醒规则发生变化时也会自动重建提醒；仅修改其他设置不会重置提醒已读状态。')
           ]),
           alertPreview
             ? h(Section, {
