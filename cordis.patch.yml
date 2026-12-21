@@ -1,0 +1,7 @@
+- insert:
+    - id: wechat-archive
+      name: '@local/dsh-wechat-archive'
+      config:
+        targets: []
+        includeOwnMessages: true
+        includeSystemMessages: false

@@ -1,0 +1,22 @@
+# Installed Python dependencies (recreate with python/setup.ps1)
+python/site-packages/
+
+# Runtime key/cache state (sensitive, machine-local)
+runtime/
+wechatauto_logs/
+*.log
+
+# Local environment / generated exports / backups
+.env
+.env.*
+backups/
+exports/
+reports/
+summaries/
+wechat-archive/
+
+# Python bytecode and test caches
+__pycache__/
+*.pyc
+*.pyo
+tests/__pycache__/
