@@ -1,4 +1,4 @@
-# 微信工作助理（dsh-wechat-assistant）
+# 微信工作助理（dsh-wechat-worklog）
 
 DSH 插件：只读采集本机个人微信指定账号、群/好友的消息，按目标分文件夹保存 Markdown，并提取图片和文件；提供独立设置面板、实时监控/定时采集、规则式摘要、本地全文搜索（含图片 OCR 文本）、多规则关键词提醒（可先试跑预览）、工作看板、可编辑待办与到期提醒、日报/周报 Word/PDF/Excel 导出、AI 润色、汇报包、钉钉定时推送、备份恢复、归档健康检查和附件中心。
 
@@ -108,7 +108,7 @@ wechat-archive/
 
 ## 设置与配置文件
 
-- 面板保存的设置位于插件运行目录：`runtime/settings.json`（默认 `dsh-wechat-assistant/runtime/settings.json`）。
+- 面板保存的设置位于插件运行目录：`runtime/settings.json`（默认 `dsh-wechat-worklog/runtime/settings.json`）。
 - 插件的 Cordis 行配置（`cordis.patch.yml` 中 `id: wechat-archive`）作为默认值：
 
 ```yaml
