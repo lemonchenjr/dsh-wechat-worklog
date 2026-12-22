@@ -9,7 +9,12 @@ import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_DIR = path.resolve(HERE, "..");
-const { apply } = await import(new URL("../index.js", import.meta.url).href);
+const hostModule = await import(new URL("../index.js", import.meta.url).href);
+const { apply } = hostModule;
+assert.ok(hostModule.inject.includes("tools"), "tools dependency is declared");
+assert.ok(hostModule.inject.includes("webServer"), "host waits for webServer before registering API routes");
+const pluginPackage = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, "package.json"), "utf8"));
+assert.ok(pluginPackage.files.includes("python/site-packages/**"), "bundled Python dependencies stay in the pnpm files whitelist");
 
 // Local integration test: reads the current Windows user's own WeChat data and writes only to a temp directory.
 // Set TEST_PYTHON to the DSH bundled Python (or another Python that has the plugin's python/site-packages on PYTHONPATH).

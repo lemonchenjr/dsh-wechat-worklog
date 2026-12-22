@@ -4,6 +4,12 @@ DSH 插件：只读采集本机个人微信指定账号、群/好友的消息，
 
 隐私、数据存放与合规边界见 [PRIVACY.md](PRIVACY.md)。插件只处理本机有权访问的数据，不会自动上传；请勿把 `runtime/`、归档目录、备份或包含 Webhook/Token 的设置文件提交到公开仓库。
 
+## 安装
+
+- 从 Release 下载完整分发包后，**先解压**到包含 `package.json` 的 `dsh-wechat-worklog/` 目录，再用 DSH 插件管理选择该目录安装（或使用 `plugin_manager install_bundle target="file:<解压目录>\dsh-wechat-worklog"`）。不要把 ZIP 文件直接作为 pnpm 的安装目录，否则会报 `ERR_PNPM_NOT_PACKAGE_DIRECTORY`。
+- 分发包自带 `python/site-packages/`；`package.json` 的 `files` 白名单包含 `python/site-packages/**`，安装时 pnpm 不会丢失 `wechatauto-replica`、OCR、ReportLab 等依赖。
+- 如果从 GitHub 源码安装（仓库不提交 `python/site-packages/`），请先运行 `python/setup.ps1` 安装依赖。v0.7.5 起 `webServer` 已声明为 Host 启动依赖，DSH 重启后应立即注册 `/api/wechat-archive/*` 路由，不再出现启动时 HTTP 404。
+
 ## 打开设置面板
 
 左侧栏 **插件** 下方有一个独立的 **微信工作助理** 入口，点击即可打开完整设置页面；也可以从 DSH 的 **插件（Plugins）** 页打开 **微信工作助理** bundle，在 `wechat-archive` 行点 **配置（Configure）** 进入同一个设置面板。

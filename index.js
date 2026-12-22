@@ -20,7 +20,10 @@ const DEFAULT_CACHE_DIR = path.join(PLUGIN_DIR, "runtime");
 const SIDECAR_TIMEOUT_MS = 280000;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-export const inject = ["tools"];
+// Routes must be registered only after the host HTTP service is available.
+// Without this dependency, startup can run before webServer exists and all
+// /api/wechat-archive/* routes would be silently skipped (HTTP 404).
+export const inject = ["tools", "webServer"];
 
 function resolvePython(config) {
   const explicit = typeof config?.pythonExe === "string" ? config.pythonExe.trim() : "";
