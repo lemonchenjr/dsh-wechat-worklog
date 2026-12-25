@@ -187,8 +187,12 @@ window.__ModuleLoader__.load({
       .wxa-kpi.success .wxa-kpi-value { color:var(--dsw-alias-state-success-primary); }
       .wxa-kpi.accent .wxa-kpi-value { color:var(--dsw-alias-brand-primary); }
       .wxa-kpi-hint { color:var(--dsw-alias-label-secondary); font-size:10.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .wxa-dash-grid { display:grid; grid-template-columns:minmax(0, 1.55fr) minmax(270px, .85fr); gap:12px; align-items:start; }
-      .wxa-dash-side { display:flex; flex-direction:column; gap:12px; min-width:0; }
+      .wxa-dash-layout { display:grid; grid-template-columns:minmax(0, 1.28fr) minmax(0, 1fr); grid-template-areas:"kpis kpis" "tasks reminders" "more more"; gap:12px; align-items:start; }
+      .wxa-dash-layout > .wxa-kpis { grid-area:kpis; }
+      .wxa-dash-grid { display:contents; }
+      .wxa-dash-tasks { grid-area:tasks; min-width:0; align-self:stretch; }
+      .wxa-dash-reminders { grid-area:reminders; min-width:0; align-self:start; }
+      .wxa-dash-side { grid-area:more; display:grid; grid-template-columns:minmax(0, 1.3fr) minmax(280px, .7fr); gap:12px; align-items:start; min-width:0; }
       .wxa-panel { display:flex; flex-direction:column; gap:10px; min-width:0; padding:14px; border:1px solid var(--dsw-alias-border-l2); border-radius:16px; background:var(--dsw-alias-bg-layer-1); }
       .wxa-panel-title { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
       .wxa-panel-title h4 { margin:0; font-size:13.5px; font-weight:650; }
@@ -236,7 +240,7 @@ window.__ModuleLoader__.load({
       .wxa-alert-top .wxa-hint { font-size:11px; }
       .wxa-tabs + .wxa-status { margin-top:0; }
       @media (max-width:1120px){ .wxa-kpis { grid-template-columns:repeat(3, minmax(0, 1fr)); } }
-      @media (max-width:980px){ .wxa-dash-grid { grid-template-columns:1fr; } .wxa-alert-rule-grid { grid-template-columns:1fr; } }
+      @media (max-width:980px){ .wxa-dash-layout { grid-template-columns:1fr; grid-template-areas:"kpis" "tasks" "reminders" "more"; } .wxa-dash-side { grid-template-columns:1fr; } .wxa-alert-rule-grid { grid-template-columns:1fr; } }
       @media (max-width:760px){ .wxa-kpis { grid-template-columns:repeat(2, minmax(0, 1fr)); } .wxa-hero { padding:16px; } .wxa-hero h1 { font-size:21px; } }
       @media (max-width:480px){ .wxa-kpis { grid-template-columns:1fr; } .wxa-hero-actions { width:100%; } }
       .wxa-task-note { color:var(--dsw-alias-label-secondary); font-size:11.5px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
@@ -411,9 +415,17 @@ window.__ModuleLoader__.load({
       .wxa-modal { border-color:color-mix(in srgb, var(--wxa-blue) 22%, var(--dsw-alias-border-l2)); }
       .wxa-modal-head { background:linear-gradient(90deg, color-mix(in srgb, var(--wxa-blue) 8%, var(--dsw-alias-bg-layer-1)), var(--dsw-alias-bg-layer-1) 70%); }
       .wxa-dash-reminders { border-left:3px solid color-mix(in srgb, var(--wxa-amber) 58%, var(--dsw-alias-border-l1)); }
-      .wxa-dash-alert-list { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
-      .wxa-dash-reminders .wxa-alert-item { height:100%; box-sizing:border-box; }
-      @media (max-width:980px){ .wxa-dash-alert-list { grid-template-columns:1fr; } }
+      .wxa-dash-alert-list { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:8px; align-items:stretch; }
+      .wxa-dash-alert-list .wxa-alert-item { box-sizing:border-box; padding:10px 11px; border:1px solid var(--dsw-alias-border-l1); border-radius:12px; background:color-mix(in srgb, var(--dsw-alias-bg-layer-2) 48%, var(--dsw-alias-bg-layer-1)); opacity:1; }
+      .wxa-dash-alert-list .wxa-alert-item:first-child { padding-top:10px; border-top:1px solid var(--dsw-alias-border-l1); }
+      .wxa-dash-alert-list .wxa-alert-item.read { opacity:.86; background:color-mix(in srgb, var(--dsw-alias-bg-layer-2) 28%, var(--dsw-alias-bg-layer-1)); }
+      .wxa-dash-alert-list .wxa-alert-dot { margin-top:5px; }
+      .wxa-dash-alert-list .wxa-task-text { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:12.3px; line-height:1.55; }
+      .wxa-dash-alert-meta { color:var(--dsw-alias-label-secondary); font-size:10.8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      .wxa-dash-alert-list .wxa-actions { gap:6px; flex-wrap:wrap; }
+      .wxa-dash-alert-list .wxa-link-btn { padding:3px 9px; border:1px solid var(--dsw-alias-border-l1); border-radius:7px; background:var(--dsw-alias-bg-base); font-size:10.5px; line-height:1.45; }
+      .wxa-dash-alert-list .wxa-link-btn:hover:not(:disabled) { text-decoration:none; border-color:color-mix(in srgb, var(--dsw-alias-brand-primary) 36%, var(--dsw-alias-border-l1)); background:color-mix(in srgb, var(--dsw-alias-brand-primary) 6%, var(--dsw-alias-bg-base)); }
+      .wxa-dash-tasks .wxa-empty { flex:1; min-height:120px; }
       @media (prefers-reduced-motion: reduce) {
         .wxa-kpi, .wxa-card, .wxa-tab::before, .wxa-btn, .wxa-attach-thumb img { transition:none !important; }
         .wxa-kpi:hover { transform:none; }
@@ -1777,7 +1789,7 @@ window.__ModuleLoader__.load({
           dashboardError ? h('div', { className: 'wxa-status wxa-error', role: 'alert' }, dashboardError) : null,
           !dashboard
             ? h('div', { className: 'wxa-empty' }, dashboardError ? '看板暂时无法加载，请稍后重试。' : '正在加载工作看板…')
-            : h(React.Fragment, null,
+            : h('div', { className: 'wxa-dash-layout' },
                 h('div', { className: 'wxa-kpis' },
                   kpis.map((item) => h('div', { key: item.label, className: `wxa-kpi ${item.tone || ''}` },
                     h('span', { className: 'wxa-kpi-label' }, item.label),
@@ -1803,12 +1815,12 @@ window.__ModuleLoader__.load({
                             h('div', { className: 'wxa-task-main' },
                               h('div', { className: 'wxa-alert-top' },
                                 h('span', { className: `wxa-tag ${alertColorClass(item.rule_color)}` }, item.rule_name || '提醒规则'),
-                                h('span', { className: 'wxa-tag' }, alertLevelLabel(item.rule_level)),
+                                item.rule_level && item.rule_level !== 'normal' ? h('span', { className: 'wxa-tag' }, alertLevelLabel(item.rule_level)) : null,
                                 h('span', { className: 'wxa-tag primary' }, item.keyword || '关键词'),
-                                item.read ? h('span', { className: 'wxa-tag' }, '已读') : h('span', { className: 'wxa-tag danger' }, '未读'),
-                                h('span', { className: 'wxa-hint' }, `${item.date || ''} ${item.time || ''} · ${item.sender || '未知'} · ${item.chat || ''}`)
+                                item.read ? h('span', { className: 'wxa-tag' }, '已读') : h('span', { className: 'wxa-tag danger' }, '未读')
                               ),
-                              h('div', { className: 'wxa-task-text' }, item.snippet || ''),
+                              h('div', { className: 'wxa-task-text', title: item.snippet || '' }, item.snippet || ''),
+                              h('div', { className: 'wxa-dash-alert-meta', title: `${item.sender || '未知'} · ${item.chat || ''}` }, `${item.date || ''} ${item.time || ''} · ${item.sender || '未知'} · ${item.chat || ''}`),
                               h('div', { className: 'wxa-actions' },
                                 h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => markAlertsRead([item.id], !item.read), disabled: Boolean(alertBusy) }, item.read ? '标为未读' : '标为已读'),
                                 item.archive_file ? h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => openLocation(item.archive_file) }, '打开原文位置') : null,
@@ -1823,7 +1835,7 @@ window.__ModuleLoader__.load({
                     : null
                 ),
                 h('div', { className: 'wxa-dash-grid' },
-                  h('div', { className: 'wxa-panel' },
+                  h('div', { className: 'wxa-panel wxa-dash-tasks' },
                     h('div', { className: 'wxa-panel-title' },
                       h('h4', null, `待办与跟进（${filtered.length}）`),
                       h('div', { className: 'wxa-seg', role: 'group', 'aria-label': '待办筛选' },
@@ -2429,7 +2441,7 @@ window.__ModuleLoader__.load({
             title: '工作看板',
             lines: [
               '按 7 天 / 30 天 / 近一年 / 全部切换范围；未完成、即将到期、已逾期、已完成、已隐藏可分别筛选。',
-              '看板顶部同时显示“提醒信息 · 关键词命中”（最近 6 条）；每条都有独立的“标为已读/标为未读”按钮，也可打开原文/附件位置，或点“查看全部提醒”跳到提醒规则；它们与待办是两套独立规则。',
+              '看板主区左右并列：左侧“待办与跟进”，右侧“提醒信息 · 关键词命中”（最近 6 条）；目标工作量与月度趋势在下方并排。每条提醒都有独立的“标为已读/标为未读”按钮，也可打开原文/附件位置，或点“查看全部提醒”跳到提醒规则；提醒与待办是两套独立规则。',
               '规则待办只从明确的请求/行动词（如请登记、提交、复核、催一下、对接等）提取；普通聊天、单纯 @ 或“收到，登记”不再算待办。可编辑、标记完成、隐藏误报，也可新增手动待办。',
               '截止日期/时间为人工填写或规则推断，仅供参考；已逾期/今日到期/未来 3 天会在简报中分组，负责人汇总显示未完成数量。',
             ],
