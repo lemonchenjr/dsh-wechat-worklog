@@ -1175,16 +1175,16 @@ window.__ModuleLoader__.load({
         }
       };
 
-      const markAlertsRead = async (ids) => {
+      const markAlertsRead = async (ids, read = true) => {
         setAlertBusy('read');
         try {
-          const data = await apiPost('/alerts/read', ids && ids.length ? { ids } : {});
-          if (data.ok === false) throw new Error((data.error && data.error.message) || '标记已读失败');
-          setNotice({ kind: 'ok', text: data.updated ? `已标记 ${data.updated} 条提醒为已读` : '没有未读提醒' });
+          const data = await apiPost('/alerts/read', ids && ids.length ? { ids, read } : { read });
+          if (data.ok === false) throw new Error((data.error && data.error.message) || '更新已读状态失败');
+          setNotice({ kind: 'ok', text: data.updated ? `已标记 ${data.updated} 条提醒为${read ? '已读' : '未读'}` : read ? '没有未读提醒' : '没有已读提醒' });
           setAlertsTick((value) => value + 1);
           setDashboardTick((value) => value + 1);
         } catch (error) {
-          setNotice({ kind: 'error', text: `标记已读失败：${error.message}` });
+          setNotice({ kind: 'error', text: `更新已读状态失败：${error.message}` });
         } finally {
           setAlertBusy('');
         }
@@ -1810,7 +1810,7 @@ window.__ModuleLoader__.load({
                               ),
                               h('div', { className: 'wxa-task-text' }, item.snippet || ''),
                               h('div', { className: 'wxa-actions' },
-                                !item.read ? h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => markAlertsRead([item.id]), disabled: Boolean(alertBusy) }, '标为已读') : null,
+                                h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => markAlertsRead([item.id], !item.read), disabled: Boolean(alertBusy) }, item.read ? '标为未读' : '标为已读'),
                                 item.archive_file ? h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => openLocation(item.archive_file) }, '打开原文位置') : null,
                                 item.media_file ? h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => openLocation(item.media_file) }, '打开附件位置') : null
                               )
@@ -2071,7 +2071,7 @@ window.__ModuleLoader__.load({
           h(Section, {
             step: '✦',
             title: `最近提醒${unread ? `（未读 ${unread}）` : ''}`,
-            hint: '提醒按时间倒序显示；可打开原文或附件位置，也可标记已读。未读数量会同步显示在“提醒规则”标签和看板指标上。',
+            hint: '提醒按时间倒序显示；每条都可单独切换“标为已读/标为未读”，也可打开原文或附件位置。未读数量会同步显示在“提醒规则”标签和看板指标上。',
           }, [
             alertsError ? h('div', { className: 'wxa-status wxa-error', role: 'alert' }, alertsError) : null,
             alertsLoading && !alerts
@@ -2090,7 +2090,7 @@ window.__ModuleLoader__.load({
                         ),
                         h('div', { className: 'wxa-task-text' }, item.snippet || ''),
                         h('div', { className: 'wxa-actions' },
-                          !item.read ? h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => markAlertsRead([item.id]), disabled: Boolean(alertBusy) }, '标为已读') : null,
+                          h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => markAlertsRead([item.id], !item.read), disabled: Boolean(alertBusy) }, item.read ? '标为未读' : '标为已读'),
                           item.archive_file ? h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => openLocation(item.archive_file) }, '打开原文位置') : null,
                           item.media_file ? h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => openLocation(item.media_file) }, '打开附件位置') : null
                         )
@@ -2429,7 +2429,7 @@ window.__ModuleLoader__.load({
             title: '工作看板',
             lines: [
               '按 7 天 / 30 天 / 近一年 / 全部切换范围；未完成、即将到期、已逾期、已完成、已隐藏可分别筛选。',
-              '看板顶部同时显示“提醒信息 · 关键词命中”（最近 6 条），可直接标为已读、打开原文/附件位置，或点“查看全部提醒”跳到提醒规则；它们与待办是两套独立规则。',
+              '看板顶部同时显示“提醒信息 · 关键词命中”（最近 6 条）；每条都有独立的“标为已读/标为未读”按钮，也可打开原文/附件位置，或点“查看全部提醒”跳到提醒规则；它们与待办是两套独立规则。',
               '规则待办只从明确的请求/行动词（如请登记、提交、复核、催一下、对接等）提取；普通聊天、单纯 @ 或“收到，登记”不再算待办。可编辑、标记完成、隐藏误报，也可新增手动待办。',
               '截止日期/时间为人工填写或规则推断，仅供参考；已逾期/今日到期/未来 3 天会在简报中分组，负责人汇总显示未完成数量。',
             ],

@@ -2123,6 +2123,8 @@ def cmd_alerts_read(payload: dict) -> dict:
     args = _args(payload)
     config = _config(payload)
     output_dir: Path = config["outputDir"]
+    raw_read = args.get("read", True)
+    read_value = 0 if raw_read in (False, 0, "0", "false", "False") else 1
     raw_ids = args.get("ids")
     ids: list[int] = []
     if isinstance(raw_ids, list):
@@ -2138,9 +2140,12 @@ def cmd_alerts_read(payload: dict) -> dict:
     try:
         if ids:
             placeholders = ",".join("?" for _ in ids)
-            cur = conn.execute(f"UPDATE alerts SET read=1 WHERE read=0 AND id IN ({placeholders})", ids)
+            cur = conn.execute(
+                f"UPDATE alerts SET read=? WHERE read<>? AND id IN ({placeholders})",
+                (read_value, read_value, *ids),
+            )
         else:
-            cur = conn.execute("UPDATE alerts SET read=1 WHERE read=0")
+            cur = conn.execute("UPDATE alerts SET read=? WHERE read<>?", (read_value, read_value))
         conn.commit()
         updated = cur.rowcount
         unread = conn.execute("SELECT COUNT(*) FROM alerts WHERE read=0").fetchone()[0]

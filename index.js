@@ -1432,6 +1432,7 @@ export function apply(ctx, config) {
         }
         const args = {};
         if (Array.isArray(body?.ids)) args.ids = body.ids;
+        if (typeof body?.read === "boolean") args.read = body.read;
         const result = await runSidecar(pythonExe, "alerts_read", args, getEffective(), undefined, 60000);
         sendJson(res, 200, result);
       },
