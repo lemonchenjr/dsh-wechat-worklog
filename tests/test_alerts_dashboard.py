@@ -116,6 +116,38 @@ class AlertAndDashboardTests(unittest.TestCase):
             self.assertEqual(board2["summary"]["todo_done"], 1)
             self.assertEqual(board2["summary"]["todo_open"], summary["todo_open"] - 1)
 
+    def test_rule_todos_ignore_mentions_acknowledgements_and_generic_chatter(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "archive"
+            today_s = wa.date_to_str(wa.today_local())
+            texts = [
+                "@王杰强",
+                "收到，登记",
+                "现在在镇里开会。",
+                "明天下午到",
+                "这里有个风险，付款需要复核",
+                "请于今天前提交资料",
+                "谁在附近，帮忙拍个照片 @张三",
+                "申请采购砂浆王15箱",
+                "现在有工人就马上安排处理",
+            ]
+            messages = [
+                {
+                    "local_id": i + 1, "shard": "message_0.db", "date": today_s, "time": f"09:{i:02d}",
+                    "create_time": 1797810000 + i, "sender": "张三" if i % 2 == 0 else "李四",
+                    "sender_username": f"u{i}", "own": False, "type": "文本", "text": text,
+                }
+                for i, text in enumerate(texts)
+            ]
+            wa._index_messages(out, "abc@chatroom", "测试群", "group", "测试群", messages, "2026-12-21T12:00:00+08:00")
+            board = wa.cmd_dashboard({"config": {"outputDir": str(out)}, "args": {"days": 30}})
+            self.assertTrue(board["ok"], board)
+            titles = [item["snippet"] for item in board["todos"]]
+            for noise in ("@王杰强", "收到，登记", "现在在镇里开会。", "明天下午到"):
+                self.assertFalse(any(noise in title for title in titles), noise)
+            for useful in ("需要复核", "请于今天前提交资料", "拍个照片", "申请采购", "马上安排处理"):
+                self.assertTrue(any(useful in title for title in titles), useful)
+
     def test_alert_disabled_and_default_keywords(self) -> None:
         cfg = wa._config({"config": {"outputDir": "X", "alertsEnabled": False}})
         self.assertFalse(cfg["alertsEnabled"])

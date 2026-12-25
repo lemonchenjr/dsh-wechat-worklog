@@ -1756,7 +1756,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'wxa-dash-toolbar' },
             h('div', { className: 'wxa-dash-intro' },
               h('h2', { className: 'wxa-dash-title' }, '工作看板'),
-              h('p', { className: 'wxa-hint' }, `${rangeLabel} · 规则式待办与提醒，仅供快速浏览`)
+              h('p', { className: 'wxa-hint' }, `${rangeLabel} · 规则式待办仅从明确的请求/行动词提取，仅供快速浏览`)
             ),
             h('div', { className: 'wxa-dash-controls' },
               h('div', { className: 'wxa-seg', role: 'group', 'aria-label': '看板时间范围' },
@@ -2386,7 +2386,7 @@ window.__ModuleLoader__.load({
             title: '工作看板',
             lines: [
               '按 7 天 / 30 天 / 近一年 / 全部切换范围；未完成、即将到期、已逾期、已完成、已隐藏可分别筛选。',
-              '规则待办由消息中的关键词、日期表达和 @ 提醒提取；可编辑、标记完成、隐藏误报，也可新增手动待办。',
+              '规则待办只从明确的请求/行动词（如请登记、提交、复核、催一下、对接等）提取；普通聊天、单纯 @ 或“收到，登记”不再算待办。可编辑、标记完成、隐藏误报，也可新增手动待办。',
               '截止日期/时间为人工填写或规则推断，仅供参考；已逾期/今日到期/未来 3 天会在简报中分组，负责人汇总显示未完成数量。',
             ],
           },

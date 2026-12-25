@@ -597,6 +597,24 @@ SUMMARY_ACTION_WORDS = (
     "请协助", "请对接", "请参加", "请查收", "请汇总", "请统计", "请尽快", "请及时", "请于",
     "催办", "催促", "催一下",
 )
+# High-precision cues for the dashboard's rule-based follow-up/todo list.
+# These are deliberately narrower than SUMMARY_ACTION_WORDS: generic nouns
+# ("材料", "图纸", "会议"), bare @ mentions and acknowledgements such as
+# "收到，登记" must not turn ordinary chat into a todo.
+TODO_ACTION_WORDS = (
+    "请确认", "请回复", "请登记", "请跟进", "请整改", "请处理", "请安排",
+    "请提交", "请上报", "请报送", "请审核", "请审批", "请准备", "请提供",
+    "请落实", "请协助", "请对接", "请参加", "请查收", "请汇总", "请统计",
+    "请尽快", "请及时", "请于",
+    "麻烦", "务必", "必须", "尽快", "催办", "催促", "催一下", "催下",
+    "申请采购", "采购申请", "申请", "提交", "上报", "报送", "报审",
+    "复核", "跟进", "对接", "落实", "整改", "走流程", "要做过来", "要做",
+    "带上", "拍个照片", "拍照", "提供", "前完成", "之前完成", "截止",
+    "马上安排", "尽快安排", "安排一下", "安排人", "安排处理",
+    "尽快处理", "及时处理", "抓紧处理", "处理一下",
+    "需要你", "需要请", "需要把", "需要提交", "需要提供", "需要处理",
+    "需要准备",
+)
 SUMMARY_RISK_WORDS = (
     "风险", "问题", "延期", "延误", "整改", "隐患", "投诉", "缺少", "不足", "异常", "故障",
     "停工", "返工", "罚款", "安全隐患", "不合格", "未完成", "逾期", "受阻", "卡住",
@@ -2446,7 +2464,6 @@ def cmd_dashboard(payload: dict) -> dict:
     senders_overall: set[str] = set()
     todos: list[dict] = []
     risk_count = 0
-    action_set = set(SUMMARY_ACTION_WORDS)
     risk_set = set(SUMMARY_RISK_WORDS)
     for row in rows:
         sender = str(row["sender"] or "")
@@ -2477,10 +2494,13 @@ def cmd_dashboard(payload: dict) -> dict:
         body = _row_work_body(row)
         if not body:
             continue
-        actions = [word for word in SUMMARY_ACTION_WORDS if word in body]
+        actions = [word for word in TODO_ACTION_WORDS if word in body]
         risks = [word for word in SUMMARY_RISK_WORDS if word in body]
         deadline_labels, deadline_date = _task_deadline(body, msg_date)
-        is_todo = bool(actions or deadline_labels or "@" in body)
+        # Only explicit request/action cues make a rule-based todo. A bare
+        # @ mention, a date expression, generic nouns or an acknowledgement
+        # are not enough; users can still add a manual todo when needed.
+        is_todo = bool(actions)
         if risks:
             risk_count += 1
             stats["risk_count"] += 1
