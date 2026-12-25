@@ -187,12 +187,12 @@ window.__ModuleLoader__.load({
       .wxa-kpi.success .wxa-kpi-value { color:var(--dsw-alias-state-success-primary); }
       .wxa-kpi.accent .wxa-kpi-value { color:var(--dsw-alias-brand-primary); }
       .wxa-kpi-hint { color:var(--dsw-alias-label-secondary); font-size:10.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .wxa-dash-layout { display:grid; grid-template-columns:minmax(0, 1.28fr) minmax(0, 1fr); grid-template-areas:"kpis kpis" "tasks reminders" "more more"; gap:12px; align-items:start; }
+      .wxa-dash-layout { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); grid-template-areas:"kpis kpis" "tasks reminders" "more more"; gap:12px; align-items:start; }
       .wxa-dash-layout > .wxa-kpis { grid-area:kpis; }
       .wxa-dash-grid { display:contents; }
       .wxa-dash-tasks { grid-area:tasks; min-width:0; align-self:stretch; }
       .wxa-dash-reminders { grid-area:reminders; min-width:0; align-self:start; }
-      .wxa-dash-side { grid-area:more; display:grid; grid-template-columns:minmax(0, 1.3fr) minmax(280px, .7fr); gap:12px; align-items:start; min-width:0; }
+      .wxa-dash-side { grid-area:more; display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:12px; align-items:start; min-width:0; }
       .wxa-panel { display:flex; flex-direction:column; gap:10px; min-width:0; padding:14px; border:1px solid var(--dsw-alias-border-l2); border-radius:16px; background:var(--dsw-alias-bg-layer-1); }
       .wxa-panel-title { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
       .wxa-panel-title h4 { margin:0; font-size:13.5px; font-weight:650; }
@@ -2441,7 +2441,7 @@ window.__ModuleLoader__.load({
             title: '工作看板',
             lines: [
               '按 7 天 / 30 天 / 近一年 / 全部切换范围；未完成、即将到期、已逾期、已完成、已隐藏可分别筛选。',
-              '看板主区左右并列：左侧“待办与跟进”，右侧“提醒信息 · 关键词命中”（最近 6 条）；目标工作量与月度趋势在下方并排。每条提醒都有独立的“标为已读/标为未读”按钮，也可打开原文/附件位置，或点“查看全部提醒”跳到提醒规则；提醒与待办是两套独立规则。',
+              '看板主区左右两栏各占 50%：左侧“待办与跟进”，右侧“提醒信息 · 关键词命中”（最近 6 条）；下方“目标工作量”对齐左栏、“月度趋势”对齐右栏，宽度同样各占 50%。每条提醒都有独立的“标为已读/标为未读”按钮，也可打开原文/附件位置，或点“查看全部提醒”跳到提醒规则；提醒与待办是两套独立规则。',
               '规则待办只从明确的请求/行动词（如请登记、提交、复核、催一下、对接等）提取；普通聊天、单纯 @ 或“收到，登记”不再算待办。可编辑、标记完成、隐藏误报，也可新增手动待办。',
               '截止日期/时间为人工填写或规则推断，仅供参考；已逾期/今日到期/未来 3 天会在简报中分组，负责人汇总显示未完成数量。',
             ],

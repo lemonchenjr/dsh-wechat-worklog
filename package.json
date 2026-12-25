@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-wechat-archive",
-  "version": "0.7.9",
+  "version": "0.7.10",
   "private": true,
   "description": "微信工作助理：只读采集个人微信指定群/好友的消息，提供规则式摘要、OCR、全文搜索、多规则关键词提醒（可预览）、可编辑待办与到期提醒、工作看板、日报/周报 Word/PDF/Excel 导出与 AI 润色、汇报包、钉钉定时推送、备份恢复和附件中心。",
   "type": "module",
