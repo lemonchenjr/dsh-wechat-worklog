@@ -4,6 +4,10 @@ DSH 插件：只读采集本机个人微信指定账号、群/好友的消息，
 
 隐私、数据存放与合规边界见 [PRIVACY.md](PRIVACY.md)。插件只处理本机有权访问的数据，不会自动上传；请勿把 `runtime/`、归档目录、备份或包含 Webhook/Token 的设置文件提交到公开仓库。
 
+## 兼容性
+
+v0.7.11 起适配 **DSH 0.4.0-rc.1**，`package.json` 的 `engines.dsh` 为 `^0.4.0-rc.1`。宿主使用的 `ctx.tools.register`、`ctx.effect`、`webServer.register`、`ctx.slots` 和 `ctx.get("llm")` 在 0.4.0-rc.1 中仍可用；DSH 升级指南中涉及的自定义 preset/工具选择器、Timer 服务迁移、Cordis 关联服务键、Workspace/Session/Forge 接口及 LLM 类型声明变更不适用于本插件。若仍停留在 DSH 0.3.x，请使用对应旧版插件（v0.7.10 及以前）。
+
 ## 安装
 
 - 从 Release 下载完整分发包后，**先解压**到包含 `package.json` 的 `dsh-wechat-worklog/` 目录，再用 DSH 插件管理选择该目录安装（或使用 `plugin_manager install_bundle target="file:<解压目录>\dsh-wechat-worklog"`）。不要把 ZIP 文件直接作为 pnpm 的安装目录，否则会报 `ERR_PNPM_NOT_PACKAGE_DIRECTORY`。

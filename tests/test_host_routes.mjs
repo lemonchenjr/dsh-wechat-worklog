@@ -15,6 +15,7 @@ assert.ok(hostModule.inject.includes("tools"), "tools dependency is declared");
 assert.ok(hostModule.inject.includes("webServer"), "host waits for webServer before registering API routes");
 const pluginPackage = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, "package.json"), "utf8"));
 assert.ok(pluginPackage.files.includes("python/site-packages/**"), "bundled Python dependencies stay in the pnpm files whitelist");
+assert.equal(pluginPackage.engines.dsh, "^0.4.0-rc.1", "plugin declares compatibility with the DSH 0.4 line");
 
 // Local integration test: reads the current Windows user's own WeChat data and writes only to a temp directory.
 // Set TEST_PYTHON to the DSH bundled Python (or another Python that has the plugin's python/site-packages on PYTHONPATH).
