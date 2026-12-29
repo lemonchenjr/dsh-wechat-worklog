@@ -95,6 +95,7 @@ try {
   assert.ok(routes.has("/api/wechat-archive/alerts"));
   assert.ok(routes.has("/api/wechat-archive/alerts/read"));
   assert.ok(routes.has("/api/wechat-archive/alerts/rescan"));
+  assert.ok(routes.has("/api/wechat-archive/todo-rules/preview"));
   assert.ok(routes.has("/api/wechat-archive/task"));
   assert.ok(routes.has("/api/wechat-archive/dashboard"));
   assert.ok(routes.has("/api/wechat-archive/task/create"));
@@ -159,6 +160,9 @@ try {
   assert.deepEqual(saved.json.settings.alertExcludeSenders, ["测试发送人"]);
   assert.deepEqual(saved.json.settings.alertRules[0].keywords, ["验收", "付款"]);
   assert.deepEqual(saved.json.settings.alertRules[0].excludeSenders, ["测试发送人"]);
+  assert.equal(saved.json.settings.todoRulesEnabled, true);
+  assert.ok(saved.json.settings.todoActionWords.includes("请登记"));
+  assert.deepEqual(saved.json.settings.todoExcludeWords, []);
   assert.equal(saved.json.settings.dingDueRemindersEnabled, true);
   assert.equal(saved.json.settings.autoBackupIntervalDays, 7);
   assert.ok(fs.existsSync(path.join(cacheDir, "settings.json")));
@@ -172,6 +176,30 @@ try {
   const restoredDates = await call("/api/wechat-archive/settings", "POST", baseSettings);
   assert.equal(restoredDates.status, 200);
   assert.equal(restoredDates.json.settings.since, "2026-12-20");
+
+  const todoSaved = await call("/api/wechat-archive/settings", "POST", {
+    ...baseSettings,
+    todoRulesEnabled: true,
+    todoActionWords: ["验收", "复核"],
+    todoExcludeWords: ["已安排"],
+    todoExcludeSenders: ["张三"],
+    todoExcludeTargets: ["测试群"],
+  });
+  assert.equal(todoSaved.status, 200);
+  assert.deepEqual(todoSaved.json.settings.todoActionWords, ["验收", "复核"]);
+  assert.deepEqual(todoSaved.json.settings.todoExcludeWords, ["已安排"]);
+  assert.deepEqual(todoSaved.json.settings.todoExcludeSenders, ["张三"]);
+  assert.deepEqual(todoSaved.json.settings.todoExcludeTargets, ["测试群"]);
+  const emptyTodoWords = await call("/api/wechat-archive/settings", "POST", {
+    ...baseSettings, todoRulesEnabled: true, todoActionWords: [],
+  });
+  assert.equal(emptyTodoWords.status, 400);
+  const disabledTodo = await call("/api/wechat-archive/settings", "POST", {
+    ...baseSettings, todoRulesEnabled: false, todoActionWords: [],
+  });
+  assert.equal(disabledTodo.status, 200);
+  assert.equal(disabledTodo.json.settings.todoRulesEnabled, false);
+  console.log("PASS todo rules persisted and validated");
 
   const hoursInterval = await call("/api/wechat-archive/settings", "POST", { ...baseSettings, monitorIntervalSeconds: 7200 });
   assert.equal(hoursInterval.status, 200);
@@ -258,6 +286,21 @@ try {
   assert.ok(dashboard.json.summary.total_messages >= 1);
   assert.ok(Array.isArray(dashboard.json.todos));
   console.log("PASS alerts and dashboard routes");
+
+  const todoPreview = await call("/api/wechat-archive/todo-rules/preview", "POST", {
+    enabled: true, actionWords: ["验收", "复核"], excludeWords: [],
+    excludeSenders: [], excludeTargets: [], days: 30,
+  });
+  assert.equal(todoPreview.status, 200);
+  assert.equal(todoPreview.json.ok, true, JSON.stringify(todoPreview.json));
+  assert.ok(todoPreview.json.preview);
+  assert.ok(Number.isInteger(todoPreview.json.preview.total));
+  assert.ok(Array.isArray(todoPreview.json.preview.samples));
+  const emptyTodoPreview = await call("/api/wechat-archive/todo-rules/preview", "POST", {
+    enabled: true, actionWords: [], excludeWords: [], excludeSenders: [], excludeTargets: [], days: 30,
+  });
+  assert.equal(emptyTodoPreview.status, 400);
+  console.log("PASS todo rules preview and validation");
 
   const rulesPreview = await call("/api/wechat-archive/alerts/preview", "POST", {
     rules: [

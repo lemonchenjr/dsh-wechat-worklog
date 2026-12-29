@@ -72,6 +72,18 @@ function normalizeTargetList(input) {
 }
 
 const DEFAULT_ALERT_KEYWORDS = ["截止", "报审", "验收", "付款", "请确认", "风险"];
+const DEFAULT_TODO_ACTION_WORDS = [
+  "请确认", "请回复", "请登记", "请跟进", "请整改", "请处理", "请安排",
+  "请提交", "请上报", "请报送", "请审核", "请审批", "请准备", "请提供",
+  "请落实", "请协助", "请对接", "请参加", "请查收", "请汇总", "请统计",
+  "请尽快", "请及时", "请于", "麻烦", "务必", "必须", "尽快", "催办",
+  "催促", "催一下", "催下", "申请采购", "采购申请", "申请", "提交", "上报",
+  "报送", "报审", "复核", "跟进", "对接", "落实", "整改", "走流程",
+  "要做过来", "要做", "带上", "拍个照片", "拍照", "提供", "前完成", "之前完成",
+  "截止", "马上安排", "尽快安排", "安排一下", "安排人", "安排处理",
+  "尽快处理", "及时处理", "抓紧处理", "处理一下", "需要你", "需要请",
+  "需要把", "需要提交", "需要提供", "需要处理", "需要准备",
+];
 const ALERT_COLORS = new Set(["blue", "green", "orange", "red", "purple"]);
 const ALERT_LEVELS = new Set(["normal", "important", "urgent"]);
 
@@ -172,6 +184,11 @@ function normalizeConfig(config) {
       enabled: src.alertsEnabled !== false, keywords: legacyAlertKeywords,
       excludeKeywords: legacyAlertExclude, excludeSenders: legacyAlertSenders,
     }),
+    todoRulesEnabled: src.todoRulesEnabled !== false,
+    todoActionWords: normalizeKeywordList(src.todoActionWords, DEFAULT_TODO_ACTION_WORDS),
+    todoExcludeWords: normalizeKeywordList(src.todoExcludeWords, []),
+    todoExcludeSenders: normalizeKeywordList(src.todoExcludeSenders, []),
+    todoExcludeTargets: normalizeKeywordList(src.todoExcludeTargets, []),
     wechatDataDir: typeof src.wechatDataDir === "string" ? src.wechatDataDir : "",
     account: typeof src.account === "string" ? src.account : "",
     mediaRetrySeconds: Number.isFinite(Number(src.mediaRetrySeconds)) ? Math.max(0, Math.round(Number(src.mediaRetrySeconds))) : 300,
@@ -199,6 +216,19 @@ function normalizeSettings(raw, baseConfig, fillDates = false) {
   const alertRules = normalizeAlertRules(src.alertRules !== undefined ? src.alertRules : undefined, {
     enabled: alertEnabled, keywords: alertKeywords, excludeKeywords: alertExcludeKeywords, excludeSenders: alertExcludeSenders,
   });
+  const todoRulesEnabled = src.todoRulesEnabled !== undefined ? src.todoRulesEnabled !== false : baseConfig.todoRulesEnabled !== false;
+  const todoActionWords = src.todoActionWords !== undefined
+    ? normalizeKeywordList(src.todoActionWords, DEFAULT_TODO_ACTION_WORDS)
+    : normalizeKeywordList(baseConfig.todoActionWords, DEFAULT_TODO_ACTION_WORDS);
+  const todoExcludeWords = src.todoExcludeWords !== undefined
+    ? normalizeKeywordList(src.todoExcludeWords, [])
+    : normalizeKeywordList(baseConfig.todoExcludeWords, []);
+  const todoExcludeSenders = src.todoExcludeSenders !== undefined
+    ? normalizeKeywordList(src.todoExcludeSenders, [])
+    : normalizeKeywordList(baseConfig.todoExcludeSenders, []);
+  const todoExcludeTargets = src.todoExcludeTargets !== undefined
+    ? normalizeKeywordList(src.todoExcludeTargets, [])
+    : normalizeKeywordList(baseConfig.todoExcludeTargets, []);
   const backupInterval = Number(src.autoBackupIntervalDays);
   const backupKeep = Number(src.autoBackupKeep);
   return {
@@ -217,6 +247,11 @@ function normalizeSettings(raw, baseConfig, fillDates = false) {
     alertExcludeKeywords,
     alertExcludeSenders,
     alertRules,
+    todoRulesEnabled,
+    todoActionWords,
+    todoExcludeWords,
+    todoExcludeSenders,
+    todoExcludeTargets,
     includeOwnMessages: src.includeOwnMessages !== false,
     includeSystemMessages: src.includeSystemMessages === true,
     monitorEnabled: src.monitorEnabled === true,
@@ -255,6 +290,11 @@ function effectiveConfig(baseConfig, settings) {
     alertExcludeKeywords: settings.alertExcludeKeywords,
     alertExcludeSenders: settings.alertExcludeSenders,
     alertRules: settings.alertRules,
+    todoRulesEnabled: settings.todoRulesEnabled,
+    todoActionWords: settings.todoActionWords,
+    todoExcludeWords: settings.todoExcludeWords,
+    todoExcludeSenders: settings.todoExcludeSenders,
+    todoExcludeTargets: settings.todoExcludeTargets,
     reportProjectName: settings.reportProjectName,
     reportUnitName: settings.reportUnitName,
     reportPreparer: settings.reportPreparer,
@@ -382,6 +422,18 @@ function validateSettingsPayload(raw) {
         if (rule[key] !== undefined && !Array.isArray(rule[key])) throw new Error(`提醒规则 ${key} 必须是字符串数组`);
       }
     }
+  }
+  if (raw.todoRulesEnabled !== undefined && typeof raw.todoRulesEnabled !== "boolean") throw new Error("todoRulesEnabled 必须是布尔值");
+  for (const key of ["todoActionWords", "todoExcludeWords", "todoExcludeSenders", "todoExcludeTargets"]) {
+    if (raw[key] === undefined) continue;
+    if (!Array.isArray(raw[key])) throw new Error(`${key} 必须是字符串数组`);
+    if (raw[key].length > 200) throw new Error(`${key} 最多 200 项`);
+    for (const item of raw[key]) {
+      if (typeof item !== "string" || !item.trim() || item.trim().length > 80) throw new Error(`${key} 中的每一项必须是 1–80 个字符的非空字符串`);
+    }
+  }
+  if (raw.todoRulesEnabled !== false && raw.todoActionWords !== undefined && raw.todoActionWords.length === 0) {
+    throw new Error("启用待办规则时至少需要一个行动词");
   }
   if (raw.reportTemplates !== undefined && !Array.isArray(raw.reportTemplates)) throw new Error("reportTemplates 必须是数组");
   if (Array.isArray(raw.reportTemplates) && raw.reportTemplates.length > 50) throw new Error("报告模板最多 50 个");
@@ -1473,6 +1525,59 @@ export function apply(ctx, config) {
         if (target) args.target = target;
         const result = await runSidecar(pythonExe, "dashboard", args, getEffective(), undefined, 60000);
         sendJson(res, 200, result);
+      },
+    });
+    setRoute(webServer, ctx, {
+      path: "/api/wechat-archive/todo-rules/preview",
+      methods: ["POST"],
+      label: "POST todo rules preview",
+      handler: async (req, res) => {
+        let body;
+        try { body = await readJsonBody(req); } catch (error) {
+          sendJson(res, 400, { ok: false, error: { code: "bad_request", message: String(error?.message || error) } });
+          return;
+        }
+        const draft = {
+          todoRulesEnabled: body?.enabled !== false,
+          todoActionWords: normalizeKeywordList(body?.actionWords, []),
+          todoExcludeWords: normalizeKeywordList(body?.excludeWords, []),
+          todoExcludeSenders: normalizeKeywordList(body?.excludeSenders, []),
+          todoExcludeTargets: normalizeKeywordList(body?.excludeTargets, []),
+        };
+        try {
+          validateSettingsPayload(draft);
+        } catch (error) {
+          sendJson(res, 400, { ok: false, error: { code: "invalid_settings", message: String(error?.message || error) } });
+          return;
+        }
+        const requestedDays = Number(body?.days);
+        const days = Number.isFinite(requestedDays) ? Math.max(0, Math.min(3650, Math.round(requestedDays))) : 30;
+        const result = await runSidecar(
+          pythonExe, "dashboard", { days }, { ...getEffective(), ...draft }, undefined, 60000,
+        );
+        if (!result || result.ok === false) {
+          sendJson(res, 200, result || { ok: false, error: { code: "preview_failed", message: "待办规则预览失败" } });
+          return;
+        }
+        const samples = (Array.isArray(result.todos) ? result.todos : [])
+          .filter((item) => item.source === "rule" && !item.hidden)
+          .slice(0, 8)
+          .map((item) => ({
+            date: item.date || "", time: item.time || "", chat: item.chat || "", sender: item.sender || "",
+            title: item.title || item.snippet || "", actions: Array.isArray(item.actions) ? item.actions : [],
+            deadline_date: item.deadline_date || "",
+          }));
+        sendJson(res, 200, {
+          ok: true,
+          preview: {
+            total: Number(result.summary?.rule_todo_total) || 0,
+            open: Number(result.summary?.rule_todo_open) || 0,
+            enabled: draft.todoRulesEnabled,
+            days,
+            label: result.range?.label || (days > 0 ? `最近 ${days} 天` : "全部归档"),
+            samples,
+          },
+        });
       },
     });
     setRoute(webServer, ctx, {

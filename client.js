@@ -12,6 +12,18 @@ window.__ModuleLoader__.load({
     const API = '/api/wechat-archive';
     const UNIT_SECONDS = { seconds: 1, minutes: 60, hours: 3600 };
     const MAX_INTERVAL_SECONDS = 604800;
+    const DEFAULT_TODO_ACTION_WORDS = [
+      '请确认', '请回复', '请登记', '请跟进', '请整改', '请处理', '请安排',
+      '请提交', '请上报', '请报送', '请审核', '请审批', '请准备', '请提供',
+      '请落实', '请协助', '请对接', '请参加', '请查收', '请汇总', '请统计',
+      '请尽快', '请及时', '请于', '麻烦', '务必', '必须', '尽快', '催办',
+      '催促', '催一下', '催下', '申请采购', '采购申请', '申请', '提交', '上报',
+      '报送', '报审', '复核', '跟进', '对接', '落实', '整改', '走流程',
+      '要做过来', '要做', '带上', '拍个照片', '拍照', '提供', '前完成', '之前完成',
+      '截止', '马上安排', '尽快安排', '安排一下', '安排人', '安排处理',
+      '尽快处理', '及时处理', '抓紧处理', '处理一下', '需要你', '需要请',
+      '需要把', '需要提交', '需要提供', '需要处理', '需要准备',
+    ];
 
     function splitInterval(seconds) {
       let value = Math.round(Number(seconds) || 10);
@@ -187,11 +199,11 @@ window.__ModuleLoader__.load({
       .wxa-kpi.success .wxa-kpi-value { color:var(--dsw-alias-state-success-primary); }
       .wxa-kpi.accent .wxa-kpi-value { color:var(--dsw-alias-brand-primary); }
       .wxa-kpi-hint { color:var(--dsw-alias-label-secondary); font-size:10.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .wxa-dash-layout { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); grid-template-areas:"kpis kpis" "tasks reminders" "more more"; gap:12px; align-items:start; }
+      .wxa-dash-layout { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); grid-template-areas:"kpis kpis" "tasks reminders" "more more"; gap:12px; align-items:stretch; }
       .wxa-dash-layout > .wxa-kpis { grid-area:kpis; }
       .wxa-dash-grid { display:contents; }
       .wxa-dash-tasks { grid-area:tasks; min-width:0; align-self:stretch; }
-      .wxa-dash-reminders { grid-area:reminders; min-width:0; align-self:start; }
+      .wxa-dash-reminders { grid-area:reminders; min-width:0; align-self:stretch; }
       .wxa-dash-side { grid-area:more; display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:12px; align-items:start; min-width:0; }
       .wxa-panel { display:flex; flex-direction:column; gap:10px; min-width:0; padding:14px; border:1px solid var(--dsw-alias-border-l2); border-radius:16px; background:var(--dsw-alias-bg-layer-1); }
       .wxa-panel-title { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
@@ -426,6 +438,12 @@ window.__ModuleLoader__.load({
       .wxa-dash-alert-list .wxa-link-btn { padding:3px 9px; border:1px solid var(--dsw-alias-border-l1); border-radius:7px; background:var(--dsw-alias-bg-base); font-size:10.5px; line-height:1.45; }
       .wxa-dash-alert-list .wxa-link-btn:hover:not(:disabled) { text-decoration:none; border-color:color-mix(in srgb, var(--dsw-alias-brand-primary) 36%, var(--dsw-alias-border-l1)); background:color-mix(in srgb, var(--dsw-alias-brand-primary) 6%, var(--dsw-alias-bg-base)); }
       .wxa-dash-tasks .wxa-empty { flex:1; min-height:120px; }
+      .wxa-dash-reminders > .wxa-empty { flex:1; }
+      .wxa-rules-subtabs { display:flex; align-items:center; gap:10px; flex-wrap:wrap; align-self:flex-start; width:100%; padding:0; border:none; border-radius:0; background:transparent; }
+      .wxa-rules-subtabs button { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:0 22px; border:1px solid color-mix(in srgb, var(--wxa-amber) 38%, var(--dsw-alias-border-l2)); border-radius:12px; background:linear-gradient(135deg, color-mix(in srgb, var(--wxa-amber) 13%, var(--dsw-alias-bg-layer-1)), var(--dsw-alias-bg-layer-1)); color:var(--dsw-alias-label-primary); font-size:14px; font-weight:680; letter-spacing:.01em; box-shadow:0 2px 8px color-mix(in srgb, var(--wxa-amber) 11%, transparent); transition:transform .15s ease, box-shadow .15s ease, border-color .15s ease, background .15s ease; }
+      .wxa-rules-subtabs button:hover:not(:disabled) { color:var(--dsw-alias-label-primary); border-color:color-mix(in srgb, var(--wxa-amber) 62%, var(--dsw-alias-border-l2)); background:linear-gradient(135deg, color-mix(in srgb, var(--wxa-amber) 20%, var(--dsw-alias-bg-layer-1)), var(--dsw-alias-bg-layer-1)); transform:translateY(-1px); }
+      .wxa-rules-subtabs button.active { color:#fff; border-color:transparent; background:linear-gradient(135deg, var(--wxa-amber) 0%, color-mix(in srgb, var(--wxa-amber) 62%, var(--wxa-violet)) 100%); box-shadow:0 8px 18px color-mix(in srgb, var(--wxa-amber) 32%, transparent); }
+      .wxa-rules-subtabs button.active:hover:not(:disabled) { color:#fff; border-color:transparent; background:linear-gradient(135deg, var(--wxa-amber) 0%, color-mix(in srgb, var(--wxa-amber) 62%, var(--wxa-violet)) 100%); }
       @media (prefers-reduced-motion: reduce) {
         .wxa-kpi, .wxa-card, .wxa-tab::before, .wxa-btn, .wxa-attach-thumb img { transition:none !important; }
         .wxa-kpi:hover { transform:none; }
@@ -607,7 +625,7 @@ window.__ModuleLoader__.load({
       const [dashboardLoading, setDashboardLoading] = useState(false);
       const [dashboardError, setDashboardError] = useState('');
       const [dashboardTick, setDashboardTick] = useState(0);
-      const [taskFilter, setTaskFilter] = useState('open');
+      const [taskFilter, setTaskFilter] = useState('all');
       const [alerts, setAlerts] = useState(null);
       const [alertsLoading, setAlertsLoading] = useState(false);
       const [alertsError, setAlertsError] = useState('');
@@ -638,6 +656,13 @@ window.__ModuleLoader__.load({
       const [alertRulesDraft, setAlertRulesDraft] = useState([]);
       const [alertPreview, setAlertPreview] = useState(null);
       const [alertPreviewLoading, setAlertPreviewLoading] = useState(false);
+      const [rulesView, setRulesView] = useState('alerts');
+      const [settingsView, setSettingsView] = useState('targets');
+      const [todoActionWordsText, setTodoActionWordsText] = useState('');
+      const [todoExcludeWordsText, setTodoExcludeWordsText] = useState('');
+      const [todoExcludeSendersText, setTodoExcludeSendersText] = useState('');
+      const [todoPreview, setTodoPreview] = useState(null);
+      const [todoPreviewLoading, setTodoPreviewLoading] = useState(false);
       const [backupStatus, setBackupStatus] = useState(null);
       const [backupInfo, setBackupInfo] = useState(null);
       const [backupLoading, setBackupLoading] = useState(false);
@@ -687,6 +712,14 @@ window.__ModuleLoader__.load({
         setAlertPreview(null);
       }, []);
 
+      const syncTodoRuleTexts = useCallback((nextSettings) => {
+        const source = nextSettings || {};
+        setTodoActionWordsText(keywordsToText(Array.isArray(source.todoActionWords) ? source.todoActionWords : DEFAULT_TODO_ACTION_WORDS));
+        setTodoExcludeWordsText(keywordsToText(source.todoExcludeWords));
+        setTodoExcludeSendersText(keywordsToText(source.todoExcludeSenders));
+        setTodoPreview(null);
+      }, []);
+
       const loadStateAndAccounts = useCallback(async (showError) => {
         try {
           const [stateData, accountsData] = await Promise.all([
@@ -697,6 +730,7 @@ window.__ModuleLoader__.load({
           setSettings(stateData.settings);
           syncIntervalFromSettings(stateData.settings);
           syncAlertTexts(stateData.settings);
+          syncTodoRuleTexts(stateData.settings);
           setWatcher(stateData.watcher || null);
           if (stateData.push) setPushStatus(stateData.push);
           if (accountsData.ok === false) {
@@ -708,7 +742,7 @@ window.__ModuleLoader__.load({
         } catch (error) {
           if (showError) setNotice({ kind: 'error', text: `加载失败：${error.message}` });
         }
-      }, [syncIntervalFromSettings, syncAlertTexts]);
+      }, [syncIntervalFromSettings, syncAlertTexts, syncTodoRuleTexts]);
 
       useEffect(() => {
         let alive = true;
@@ -720,6 +754,7 @@ window.__ModuleLoader__.load({
             setSettings(stateData.settings);
             syncIntervalFromSettings(stateData.settings);
             syncAlertTexts(stateData.settings);
+            syncTodoRuleTexts(stateData.settings);
             setWatcher(stateData.watcher || null);
             if (stateData.push) setPushStatus(stateData.push);
             try {
@@ -735,7 +770,7 @@ window.__ModuleLoader__.load({
           }
         })();
         return () => { alive = false; };
-      }, [syncIntervalFromSettings, syncAlertTexts]);
+      }, [syncIntervalFromSettings, syncAlertTexts, syncTodoRuleTexts]);
 
       // Keep watcher status fresh while the panel is open (does not touch the form draft).
       useEffect(() => {
@@ -778,18 +813,32 @@ window.__ModuleLoader__.load({
         let alive = true;
         setAlertsLoading(true);
         setAlertsError('');
-        apiGet('/alerts?limit=20')
-          .then((data) => {
+        (async () => {
+          try {
+            const collected = [];
+            let page = null;
+            let offset = 0;
+            for (let index = 0; index < 1000; index += 1) {
+              const data = await apiGet(`/alerts?limit=100&offset=${offset}`);
+              if (data.ok === false) throw new Error((data.error && data.error.message) || '加载提醒失败');
+              page = data;
+              const rows = Array.isArray(data.results) ? data.results : [];
+              collected.push(...rows);
+              offset += rows.length;
+              if (!rows.length || offset >= (Number(data.total) || 0)) break;
+            }
             if (!alive) return;
-            if (data.ok === false) throw new Error((data.error && data.error.message) || '加载提醒失败');
-            setAlerts(data);
-          })
-          .catch((error) => {
+            setAlerts({
+              ...(page || {}),
+              results: collected, limit: collected.length, offset: 0,
+              total: page && page.total !== undefined ? page.total : collected.length,
+            });
+          } catch (error) {
             if (alive) setAlertsError(error.message);
-          })
-          .finally(() => {
+          } finally {
             if (alive) setAlertsLoading(false);
-          });
+          }
+        })();
         return () => { alive = false; };
       }, [hasSettings, alertsTick]);
 
@@ -980,6 +1029,7 @@ window.__ModuleLoader__.load({
         if (!intervalValid) return '采集间隔必须是正整数，并选择秒、分钟或小时；范围 1 秒到 7 天';
         if (settings.monitorEnabled && (!settings.targets || !settings.targets.length)) return '开启监控前请先选择至少一个微信群或微信好友';
         if (alertRulesDraft.some((rule) => parseKeywordText(rule.keywordsText).length === 0)) return '每条提醒规则至少需要一个关键词';
+        if (settings.todoRulesEnabled !== false && parseKeywordText(todoActionWordsText).length === 0) return '启用规则待办时至少需要一个行动词';
         if (Number(settings.autoBackupIntervalDays || 7) < 1 || Number(settings.autoBackupIntervalDays || 7) > 365) return '自动备份间隔必须是 1–365 天';
         return '';
       };
@@ -1000,6 +1050,11 @@ window.__ModuleLoader__.load({
         alertExcludeKeywords: parseKeywordText(alertExcludeText),
         alertExcludeSenders: parseKeywordText(alertExcludeSendersText),
         alertRules: serializeAlertRules(),
+        todoRulesEnabled: settings.todoRulesEnabled !== false,
+        todoActionWords: parseKeywordText(todoActionWordsText),
+        todoExcludeWords: parseKeywordText(todoExcludeWordsText),
+        todoExcludeSenders: parseKeywordText(todoExcludeSendersText),
+        todoExcludeTargets: Array.isArray(settings.todoExcludeTargets) ? settings.todoExcludeTargets : [],
       });
 
       const saveOnly = async (options) => {
@@ -1021,8 +1076,12 @@ window.__ModuleLoader__.load({
           setSettings(data.settings);
           syncIntervalFromSettings(data.settings);
           syncAlertTexts(data.settings);
+          syncTodoRuleTexts(data.settings);
           setWatcher(data.watcher || null);
-          let noticeText = data.settings.monitorEnabled ? '设置已保存，后台监控已应用' : '设置已保存';
+          setDashboardTick((value) => value + 1);
+          let noticeText = options && options.successText
+            ? options.successText
+            : (data.settings.monitorEnabled ? '设置已保存，后台监控已应用' : '设置已保存');
           const alertRulesChanged = Boolean(alertSignatureBefore) && alertSignatureBefore !== alertConfigSignature(data.settings);
           if (alertRulesChanged && !(options && options.skipAlertRescan === true)) {
             try {
@@ -1067,6 +1126,7 @@ window.__ModuleLoader__.load({
           setSettings(saved.settings);
           syncIntervalFromSettings(saved.settings);
           syncAlertTexts(saved.settings);
+          syncTodoRuleTexts(saved.settings);
           setWatcher(saved.watcher || null);
           const result = await apiPost('/run', {});
           setRunText(formatRunResult(result));
@@ -1289,6 +1349,55 @@ window.__ModuleLoader__.load({
         }
       };
 
+      const resetTodoActionWords = () => {
+        setTodoActionWordsText(keywordsToText(DEFAULT_TODO_ACTION_WORDS));
+        setTodoPreview(null);
+      };
+
+      const toggleTodoExcludeTarget = (targetName) => {
+        setTodoPreview(null);
+        setSettings((prev) => {
+          if (!prev) return prev;
+          const current = Array.isArray(prev.todoExcludeTargets) ? prev.todoExcludeTargets : [];
+          return {
+            ...prev,
+            todoExcludeTargets: current.includes(targetName)
+              ? current.filter((item) => item !== targetName)
+              : [...current, targetName],
+          };
+        });
+      };
+
+      const previewTodoRules = async () => {
+        if (settings.todoRulesEnabled !== false && parseKeywordText(todoActionWordsText).length === 0) {
+          setNotice({ kind: 'error', text: '启用规则待办时至少需要一个行动词' });
+          return;
+        }
+        setTodoPreviewLoading(true);
+        try {
+          const data = await apiPost('/todo-rules/preview', {
+            enabled: settings.todoRulesEnabled !== false,
+            actionWords: parseKeywordText(todoActionWordsText),
+            excludeWords: parseKeywordText(todoExcludeWordsText),
+            excludeSenders: parseKeywordText(todoExcludeSendersText),
+            excludeTargets: Array.isArray(settings.todoExcludeTargets) ? settings.todoExcludeTargets : [],
+            days: dashboardDays,
+          });
+          if (data.ok === false) throw new Error((data.error && data.error.message) || '预览失败');
+          setTodoPreview(data.preview || { total: 0, open: 0, samples: [] });
+          setNotice({ kind: 'ok', text: `预览完成：按当前草稿规则命中 ${data.preview?.total || 0} 条规则待办（未保存）` });
+        } catch (error) {
+          setNotice({ kind: 'error', text: `预览待办规则失败：${error.message}` });
+        } finally {
+          setTodoPreviewLoading(false);
+        }
+      };
+
+      const saveTodoRules = async () => {
+        const ok = await saveOnly({ successText: '待办规则已保存并应用；工作看板已重新计算' });
+        if (ok) setTodoPreview(null);
+      };
+
       const toggleTask = async (item) => {
         const nextDone = !item.done;
         try {
@@ -1306,7 +1415,7 @@ window.__ModuleLoader__.load({
 
       const changeDashboardDays = (days) => {
         setDashboardDays(days);
-        setTaskFilter('open');
+        setTaskFilter('all');
       };
 
       const openNewTask = () => {
@@ -1725,8 +1834,8 @@ window.__ModuleLoader__.load({
           { id: 'dashboard', label: '工作看板', tone: 'blue' },
           { id: 'search', label: '搜索摘要', tone: 'indigo' },
           { id: 'attachments', label: '附件中心', tone: 'cyan' },
-          { id: 'settings', label: '归档设置', tone: 'teal' },
-          { id: 'alerts', label: '提醒规则', badge: alerts && alerts.unread ? alerts.unread : 0, tone: 'amber' },
+          { id: 'settings', label: '采集设置', tone: 'teal' },
+          { id: 'alerts', label: '提醒与待办', badge: alerts && alerts.unread ? alerts.unread : 0, tone: 'amber' },
           { id: 'reports', label: '报告推送', tone: 'violet' },
           { id: 'maintenance', label: '备份维护', tone: 'rose' },
           { id: 'help', label: '使用说明', tone: 'green' },
@@ -1742,6 +1851,35 @@ window.__ModuleLoader__.load({
         );
       };
 
+      const renderTaskRow = (item) => h('div', { key: item.key, className: `wxa-task ${item.done ? 'done' : ''} ${item.hidden ? 'hidden-task' : ''}` },
+        h('input', {
+          type: 'checkbox', className: 'wxa-task-check', checked: Boolean(item.done),
+          'aria-label': item.done ? '标记为未完成' : '标记为已完成',
+          onChange: () => toggleTask(item),
+        }),
+        h('div', { className: 'wxa-task-main' },
+          h('div', { className: 'wxa-task-text' }, item.title || item.snippet || ''),
+          h('div', { className: 'wxa-task-meta' },
+            h('span', null, `${item.date || ''} ${item.time || ''} · ${item.chat || (item.source === 'manual' ? '手动待办' : '未知')}`),
+            item.source === 'rule' ? h('span', { className: 'wxa-tag' }, `负责人 ${item.owner || '未指定'}`) : null,
+            h('span', { className: `wxa-tag ${item.priority === 'high' ? 'danger' : item.priority === 'low' ? '' : 'warn'}` }, `优先级 ${item.priority === 'high' ? '高' : item.priority === 'low' ? '低' : '中'}`),
+            item.pinned ? h('span', { className: 'wxa-tag primary' }, '置顶') : null,
+            item.due_soon ? h('span', { className: 'wxa-tag warn' }, '即将到期') : null,
+            item.overdue ? h('span', { className: 'wxa-tag danger' }, '已逾期') : null,
+            item.deadline_date || item.deadline_label ? h('span', { className: `wxa-tag ${item.overdue ? 'danger' : 'warn'}` }, `截止 ${item.deadline_date || item.deadline_label}${item.deadline_time ? ` ${item.deadline_time}` : ''}`) : null,
+            item.mute_reminders ? h('span', { className: 'wxa-tag' }, '已忽略到期提醒') : null,
+            item.risk ? h('span', { className: 'wxa-tag danger' }, '风险') : null,
+            item.done ? h('span', { className: 'wxa-tag' }, '已完成') : null,
+            item.hidden ? h('span', { className: 'wxa-tag' }, '已隐藏') : null,
+            item.source === 'manual' ? h('span', { className: 'wxa-tag primary' }, '手动新增') : null,
+            item.actions && item.actions.length ? h('span', { className: 'wxa-tag primary' }, item.actions.slice(0, 3).join(' / ')) : null,
+            h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => openEditTask(item) }, '编辑'),
+            item.archive_file ? h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => openLocation(item.archive_file) }, '查看原文') : null
+          ),
+          item.note ? h('div', { className: 'wxa-task-note' }, `备注：${item.note}`) : null
+        )
+      );
+
       const renderDashboard = () => {
         const summary = dashboard && dashboard.summary ? dashboard.summary : {};
         const todos = dashboard && Array.isArray(dashboard.todos) ? dashboard.todos : [];
@@ -1749,15 +1887,10 @@ window.__ModuleLoader__.load({
         const monthly = dashboard && Array.isArray(dashboard.monthly) ? dashboard.monthly : [];
         const alertRows = alerts && Array.isArray(alerts.results) ? alerts.results : [];
         const alertUnread = (alerts && alerts.unread) || 0;
-        const filtered = todos.filter((item) => {
-          if (taskFilter === 'hidden') return Boolean(item.hidden);
-          if (taskFilter === 'open') return !item.hidden && !item.done;
-          if (taskFilter === 'overdue') return !item.hidden && !item.done && item.overdue;
-          if (taskFilter === 'due') return !item.hidden && !item.done && item.due_soon;
-          if (taskFilter === 'done') return !item.hidden && item.done;
-          return true;
-        });
-        const shown = filtered.slice(0, 40);
+        const unreadAlertRows = alertRows.filter((item) => !item.read);
+        const dashboardAlertRows = unreadAlertRows.slice(0, 10);
+        const openTodos = todos.filter((item) => !item.hidden && !item.done);
+        const dashboardTodos = openTodos.slice(0, 10);
         const maxTarget = Math.max(1, ...targets.map((item) => Number(item.message_count) || 0));
         const maxMonth = Math.max(1, ...monthly.map((item) => Number(item.message_count) || 0));
         const kpis = [
@@ -1799,18 +1932,21 @@ window.__ModuleLoader__.load({
                 ),
                 h('div', { className: 'wxa-panel wxa-dash-reminders' },
                   h('div', { className: 'wxa-panel-title' },
-                    h('h4', null, `提醒信息 · 关键词命中${alertUnread ? `（未读 ${alertUnread}）` : ''}`),
                     h('div', { className: 'wxa-actions' },
-                      h('span', { className: 'wxa-hint' }, `共 ${(alerts && alerts.total) || alertRows.length} 条`),
-                      h('button', { type: 'button', className: 'wxa-btn wxa-btn-soft', onClick: () => setActiveTab('alerts') }, '查看全部提醒')
+                      h('h4', null, `提醒信息 · 关键词命中${alertUnread ? `（未读 ${alertUnread}）` : ''}`),
+                      h('button', { type: 'button', className: 'wxa-btn wxa-btn-soft', onClick: () => { setRulesView('alerts'); setActiveTab('alerts'); } }, '提醒信息设置')
+                    ),
+                    h('div', { className: 'wxa-actions' },
+                      h('span', { className: 'wxa-hint' }, `未读 ${alertUnread} 条`),
+                      h('button', { type: 'button', className: 'wxa-btn wxa-btn-soft', onClick: () => { setRulesView('alerts'); setActiveTab('alerts'); } }, '查看全部提醒')
                     )
                   ),
                   alertsError ? h('div', { className: 'wxa-status wxa-error', role: 'alert' }, alertsError) : null,
                   alertsLoading && !alerts
                     ? h('div', { className: 'wxa-empty' }, '正在加载关键词提醒…')
-                    : alertRows.length
+                    : dashboardAlertRows.length
                       ? h('div', { className: 'wxa-alert-list wxa-dash-alert-list' },
-                          alertRows.slice(0, 6).map((item) => h('div', { key: item.id, className: `wxa-alert-item ${item.read ? 'read' : ''}` },
+                          dashboardAlertRows.map((item) => h('div', { key: item.id, className: 'wxa-alert-item' },
                             h('span', { className: 'wxa-alert-dot', 'aria-hidden': true }),
                             h('div', { className: 'wxa-task-main' },
                               h('div', { className: 'wxa-alert-top' },
@@ -1829,54 +1965,25 @@ window.__ModuleLoader__.load({
                             )
                           ))
                         )
-                      : h('div', { className: 'wxa-empty' }, '当前没有命中关键词的提醒。可在“提醒规则”中设置关键词并预览命中。'),
-                  alertRows.length > 6
-                    ? h('p', { className: 'wxa-hint' }, `仅显示最近 6 条，共 ${(alerts && alerts.total) || alertRows.length} 条；完整列表在“提醒规则”。`)
-                    : null
+                      : h('div', { className: 'wxa-empty' }, '当前没有未读提醒。已读提醒和全部记录在“提醒信息设置”底部。'),
+                  h('p', { className: 'wxa-hint' }, unreadAlertRows.length > 10
+                    ? `仅显示最新 10 条未读，共 ${alertUnread} 条未读；已读提醒和全部记录在“提醒信息设置”底部。`
+                    : '仅显示未读提醒；已读提醒和全部记录在“提醒信息设置”底部。')
                 ),
                 h('div', { className: 'wxa-dash-grid' },
                   h('div', { className: 'wxa-panel wxa-dash-tasks' },
                     h('div', { className: 'wxa-panel-title' },
-                      h('h4', null, `待办与跟进（${filtered.length}）`),
-                      h('div', { className: 'wxa-seg', role: 'group', 'aria-label': '待办筛选' },
-                        [['open', '未完成'], ['due', '即将到期'], ['overdue', '已逾期'], ['done', '已完成'], ['hidden', '已隐藏'], ['all', '全部']].map(([id, label]) => h('button', {
-                          key: id, type: 'button', className: taskFilter === id ? 'active' : '', onClick: () => setTaskFilter(id),
-                        }, label))
+                      h('div', { className: 'wxa-actions' },
+                        h('h4', null, `待办与跟进（未完成 ${summary.todo_open || openTodos.length}）`),
+                        h('button', { type: 'button', className: 'wxa-btn wxa-btn-soft', onClick: () => { setRulesView('todo'); setActiveTab('alerts'); } }, '待办规则设置')
                       )
                     ),
-                    shown.length
-                      ? h('div', { className: 'wxa-task-list' },
-                          shown.map((item) => h('div', { key: item.key, className: `wxa-task ${item.done ? 'done' : ''} ${item.hidden ? 'hidden-task' : ''}` },
-                            h('input', {
-                              type: 'checkbox', className: 'wxa-task-check', checked: Boolean(item.done),
-                              'aria-label': item.done ? '标记为未完成' : '标记为已完成',
-                              onChange: () => toggleTask(item),
-                            }),
-                            h('div', { className: 'wxa-task-main' },
-                              h('div', { className: 'wxa-task-text' }, item.title || item.snippet || ''),
-                              h('div', { className: 'wxa-task-meta' },
-                                h('span', null, `${item.date || ''} ${item.time || ''} · ${item.chat || (item.source === 'manual' ? '手动待办' : '未知')}`),
-                                item.source === 'rule' ? h('span', { className: 'wxa-tag' }, `负责人 ${item.owner || '未指定'}`) : null,
-                                h('span', { className: `wxa-tag ${item.priority === 'high' ? 'danger' : item.priority === 'low' ? '' : 'warn'}` }, `优先级 ${item.priority === 'high' ? '高' : item.priority === 'low' ? '低' : '中'}`),
-                                item.pinned ? h('span', { className: 'wxa-tag primary' }, '置顶') : null,
-                                item.due_soon ? h('span', { className: 'wxa-tag warn' }, '即将到期') : null,
-                                item.overdue ? h('span', { className: 'wxa-tag danger' }, '已逾期') : null,
-                                item.deadline_date || item.deadline_label ? h('span', { className: `wxa-tag ${item.overdue ? 'danger' : 'warn'}` }, `截止 ${item.deadline_date || item.deadline_label}${item.deadline_time ? ` ${item.deadline_time}` : ''}`) : null,
-                                item.mute_reminders ? h('span', { className: 'wxa-tag' }, '已忽略到期提醒') : null,
-                                item.risk ? h('span', { className: 'wxa-tag danger' }, '风险') : null,
-                                item.done ? h('span', { className: 'wxa-tag' }, '已完成') : null,
-                                item.hidden ? h('span', { className: 'wxa-tag' }, '已隐藏') : null,
-                                item.source === 'manual' ? h('span', { className: 'wxa-tag primary' }, '手动新增') : null,
-                                item.actions && item.actions.length ? h('span', { className: 'wxa-tag primary' }, item.actions.slice(0, 3).join(' / ')) : null,
-                                h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => openEditTask(item) }, '编辑'),
-                                item.archive_file ? h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => openLocation(item.archive_file) }, '查看原文') : null
-                              ),
-                              item.note ? h('div', { className: 'wxa-task-note' }, `备注：${item.note}`) : null
-                            )
-                          ))
-                        )
-                      : h('div', { className: 'wxa-empty' }, taskFilter === 'open' ? '当前范围内没有未完成待办，保持得不错。' : '没有符合条件的待办。'),
-                    filtered.length > shown.length ? h('p', { className: 'wxa-hint' }, `仅显示前 ${shown.length} 条，共 ${filtered.length} 条。`) : null
+                    dashboardTodos.length
+                      ? h('div', { className: 'wxa-task-list' }, dashboardTodos.map(renderTaskRow))
+                      : h('div', { className: 'wxa-empty' }, '当前范围内没有未完成待办，保持得不错。'),
+                    h('p', { className: 'wxa-hint' }, Number(summary.todo_open) > 10
+                      ? `仅显示前 10 条未完成，共 ${summary.todo_open} 条；其余及已完成/已隐藏记录在“待办规则设置”底部。`
+                      : '仅显示未完成待办；已完成、已隐藏记录在“待办规则设置”底部。')
                   ),
                   h('div', { className: 'wxa-dash-side' },
                     h('div', { className: 'wxa-panel' },
@@ -1918,6 +2025,133 @@ window.__ModuleLoader__.load({
         );
       };
 
+      const renderTodoRules = () => {
+        const targetNames = Array.from(new Set([
+          ...((dashboard && Array.isArray(dashboard.targets)) ? dashboard.targets.map((item) => item.target) : []),
+          ...((settings.targets || []).map((item) => item.name)),
+          ...(Array.isArray(settings.todoExcludeTargets) ? settings.todoExcludeTargets : []),
+        ].filter(Boolean)));
+        const disabled = Boolean(busy) || Boolean(alertBusy) || todoPreviewLoading;
+        const excludeTargets = Array.isArray(settings.todoExcludeTargets) ? settings.todoExcludeTargets : [];
+        const enabled = settings.todoRulesEnabled !== false;
+        const preview = todoPreview;
+        const previewSamples = preview && Array.isArray(preview.samples) ? preview.samples : [];
+        return h(Section, {
+          step: '☑',
+          title: '待办规则设置',
+          hint: '控制工作看板“待办与跟进”的规则待办；与关键词提醒规则互相独立。只按行动词做字面匹配，不调用 AI。',
+        }, [
+          h('div', { className: `wxa-rule-card c-${enabled ? 'blue' : 'purple'}` },
+            h('div', { className: 'wxa-rule-head' },
+              h('label', { className: 'wxa-switch' },
+                h('input', {
+                  type: 'checkbox', checked: enabled, disabled,
+                  onChange: (event) => { setField({ todoRulesEnabled: event.target.checked }); setTodoPreview(null); },
+                }),
+                h('span', null, '启用规则待办')
+              ),
+              h('span', { className: 'wxa-hint' }, enabled ? '关闭后不生成规则待办；手动待办不受影响' : '当前已关闭：不会生成新的规则待办')
+            ),
+            h('div', { className: 'wxa-alert-rule-grid' },
+              h('label', { className: 'wxa-field' },
+                h('span', null, '行动词（每行或逗号分隔）'),
+                h('textarea', {
+                  className: 'wxa-textarea', value: todoActionWordsText,
+                  placeholder: '例如：请登记、请确认、复核、催一下', disabled,
+                  onChange: (event) => { setTodoActionWordsText(event.target.value); setTodoPreview(null); },
+                }),
+                h('span', { className: 'wxa-field-note' }, '消息包含任意一个行动词即成为规则待办；可按自己的沟通习惯增删。')
+              ),
+              h('label', { className: 'wxa-field' },
+                h('span', null, '排除词（可选）'),
+                h('textarea', {
+                  className: 'wxa-textarea', value: todoExcludeWordsText,
+                  placeholder: '例如：已安排、已付款、处理完毕', disabled,
+                  onChange: (event) => { setTodoExcludeWordsText(event.target.value); setTodoPreview(null); },
+                }),
+                h('span', { className: 'wxa-field-note' }, '消息包含任意排除词时，即使命中行动词也不生成待办。')
+              ),
+              h('label', { className: 'wxa-field' },
+                h('span', null, '排除发送人（可选）'),
+                h('textarea', {
+                  className: 'wxa-textarea', value: todoExcludeSendersText,
+                  placeholder: '例如：张三、李四', disabled,
+                  onChange: (event) => { setTodoExcludeSendersText(event.target.value); setTodoPreview(null); },
+                }),
+                h('span', { className: 'wxa-field-note' }, '按发送人显示名或 username 精确匹配，用逗号或换行分隔。')
+              )
+            ),
+            h('div', { className: 'wxa-rule-targets' },
+              h('span', { className: 'wxa-hint' }, '排除目标（不选=不过滤目标）：'),
+              targetNames.length
+                ? targetNames.map((name) => h('label', { key: name, className: 'wxa-target-check' },
+                    h('input', {
+                      type: 'checkbox', checked: excludeTargets.includes(name), disabled,
+                      onChange: () => toggleTodoExcludeTarget(name),
+                    }),
+                    h('span', null, name)
+                  ))
+                : h('span', { className: 'wxa-hint' }, '暂无归档目标')
+            )
+          ),
+          h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' } },
+            h('div', { className: 'wxa-actions' },
+              h('button', { type: 'button', className: 'wxa-btn', onClick: resetTodoActionWords, disabled }, '恢复默认行动词'),
+              h('button', { type: 'button', className: 'wxa-btn', onClick: previewTodoRules, disabled }, todoPreviewLoading ? '预览中…' : '预览命中'),
+              h('button', { type: 'button', className: 'wxa-btn primary', onClick: saveTodoRules, disabled }, busy === 'saving' ? '保存中…' : '保存并应用待办规则')
+            )
+          ),
+          h('p', { className: 'wxa-hint' }, '预览按当前看板时间范围试算，不写入待办。保存后立即重新计算规则待办，不重启采集监控；已有手动待办和编辑、完成、隐藏状态继续保留。关闭规则待办后，基于规则待办的到期提醒也不再生成。'),
+          preview ? h('div', { className: 'wxa-rule-preview-inline' },
+            h('div', { className: 'wxa-alert-top' },
+              h('span', { className: 'wxa-tag primary' }, `按草稿规则命中 ${preview.total || 0} 条规则待办`),
+              h('span', { className: 'wxa-tag warn' }, `其中未完成 ${preview.open || 0} 条`),
+              h('span', { className: 'wxa-hint' }, `${preview.label || ''}${preview.enabled === false ? ' · 规则待办已关闭' : ''}`)
+            ),
+            previewSamples.length
+              ? h('div', { className: 'wxa-rule-samples' }, previewSamples.map((sample, index) => h('div', { key: index, className: 'wxa-rule-sample' },
+                  `${sample.date || ''} ${sample.time || ''} · ${sample.chat || ''} · ${sample.sender || '未知'} · ${sample.title || ''}${sample.actions && sample.actions.length ? `（命中：${sample.actions.join(' / ')}）` : ''}${sample.deadline_date ? ` · 截止 ${sample.deadline_date}` : ''}`
+                )))
+              : h('div', { className: 'wxa-hint' }, preview.enabled === false ? '规则待办已关闭，当前没有规则待办。' : '当前范围内没有命中行动词的消息。')
+          ) : null
+        ]);
+      };
+
+      const renderTodoHistory = () => {
+        const todos = dashboard && Array.isArray(dashboard.todos) ? dashboard.todos : [];
+        const filteredTodos = todos.filter((item) => {
+          if (taskFilter === 'hidden') return Boolean(item.hidden);
+          if (taskFilter === 'open') return !item.hidden && !item.done;
+          if (taskFilter === 'overdue') return !item.hidden && !item.done && item.overdue;
+          if (taskFilter === 'due') return !item.hidden && !item.done && item.due_soon;
+          if (taskFilter === 'done') return !item.hidden && item.done;
+          return true;
+        });
+        const rangeLabel = dashboard && dashboard.range
+          ? `${dashboard.range.label}（${dashboard.range.since || '最早'} ~ ${dashboard.range.until || '今天'}）`
+          : '当前看板范围';
+        const filterLabels = [['all', '全部'], ['open', '未完成'], ['done', '已完成'], ['hidden', '已隐藏'], ['due', '即将到期'], ['overdue', '已逾期']];
+        return h(Section, {
+          step: '☑',
+          title: `全部待办与跟进（${filteredTodos.length}）`,
+          hint: `当前看板范围 ${rangeLabel} 的全部待办信息；与工作看板共用数据。默认“全部”显示未完成、已完成及已隐藏记录。`,
+        }, [
+          h('div', { className: 'wxa-actions' },
+            h('div', { className: 'wxa-seg', role: 'group', 'aria-label': '全部待办筛选' },
+              filterLabels.map(([id, label]) => h('button', {
+                key: id, type: 'button', className: taskFilter === id ? 'active' : '', onClick: () => setTaskFilter(id),
+              }, label))
+            ),
+            h('span', { className: 'wxa-hint' }, `当前显示 ${filteredTodos.length} 条 / 共 ${todos.length} 条`)
+          ),
+          !dashboard
+            ? h('div', { className: 'wxa-empty' }, '正在加载待办…')
+            : filteredTodos.length
+              ? h('div', { className: 'wxa-task-list' }, filteredTodos.map(renderTaskRow))
+              : h('div', { className: 'wxa-empty' }, taskFilter === 'all' ? '当前范围内暂无待办。' : '没有符合筛选条件的待办。')
+        ]);
+      };
+
       const renderAlerts = () => {
         const rows = alerts && Array.isArray(alerts.results) ? alerts.results : [];
         const unread = (alerts && alerts.unread) || 0;
@@ -1927,10 +2161,21 @@ window.__ModuleLoader__.load({
           ...((settings.targets || []).map((item) => item.name)),
         ].filter(Boolean)));
         const colorOptions = [['blue', '蓝色'], ['green', '绿色'], ['orange', '橙色'], ['red', '红色'], ['purple', '紫色']];
-        return h('div', { className: 'wxa-stack' },
+        const rulesSwitch = h('div', { className: 'wxa-seg wxa-rules-subtabs', role: 'tablist', 'aria-label': '规则设置二级分类' },
+          h('button', {
+            type: 'button', className: rulesView === 'alerts' ? 'active' : '', 'aria-pressed': rulesView === 'alerts',
+            onClick: () => setRulesView('alerts'),
+          }, '提醒信息设置'),
+          h('button', {
+            type: 'button', className: rulesView === 'todo' ? 'active' : '', 'aria-pressed': rulesView === 'todo',
+            onClick: () => setRulesView('todo'),
+          }, '待办规则设置')
+        );
+        if (rulesView === 'todo') return h('div', { className: 'wxa-stack' }, rulesSwitch, renderTodoRules(), renderTodoHistory());
+        return h('div', { className: 'wxa-stack' }, rulesSwitch,
           h(Section, {
             step: '✦',
-            title: '关键词提醒与规则',
+            title: '提醒信息设置',
             hint: '支持多条规则；每条规则可单独设置关键词、排除词、排除发送人、适用目标、颜色和级别。关键词必须完整出现（不会拆成单字，英文按整词边界匹配）。',
           }, [
             h('div', { className: 'wxa-rule-list' },
@@ -2052,7 +2297,7 @@ window.__ModuleLoader__.load({
                 h('button', { type: 'button', className: 'wxa-btn', onClick: () => markAlertsRead(), disabled: Boolean(busy) || Boolean(alertBusy) || !unread }, alertBusy === 'read' ? '处理中…' : `全部已读${unread ? `（${unread}）` : ''}`)
               )
             ),
-            h('p', { className: 'wxa-hint' }, '建议先点“预览命中”查看当前规则会命中多少条消息（不会写入提醒）。确认后再点“保存并应用规则”：保存后会重启后台监控用于新采集消息，并重建提醒、重置已读状态。顶部的“保存设置”在提醒规则发生变化时也会自动重建提醒；仅修改其他设置不会重置提醒已读状态。')
+            h('p', { className: 'wxa-hint' }, '建议先点“预览命中”查看当前规则会命中多少条消息（不会写入提醒）。确认后再点“保存并应用规则”：保存后会重启后台监控用于新采集消息，并重建提醒、重置已读状态。顶部的“保存设置”在关键词提醒规则发生变化时也会自动重建提醒；仅修改待办规则或其他设置不会重置提醒已读状态。')
           ]),
           alertPreview
             ? h(Section, {
@@ -2082,8 +2327,8 @@ window.__ModuleLoader__.load({
             : null,
           h(Section, {
             step: '✦',
-            title: `最近提醒${unread ? `（未读 ${unread}）` : ''}`,
-            hint: '提醒按时间倒序显示；每条都可单独切换“标为已读/标为未读”，也可打开原文或附件位置。未读数量会同步显示在“提醒规则”标签和看板指标上。',
+            title: `全部提醒（共 ${(alerts && alerts.total) || rows.length} 条${unread ? `，未读 ${unread}` : ''}）`,
+            hint: '显示全部提醒（含已读和未读），按时间倒序；每条都可单独切换“标为已读/标为未读”，也可打开原文或附件位置。未读数量会同步显示在“提醒与待办”标签和看板指标上。',
           }, [
             alertsError ? h('div', { className: 'wxa-status wxa-error', role: 'alert' }, alertsError) : null,
             alertsLoading && !alerts
@@ -2430,9 +2675,9 @@ window.__ModuleLoader__.load({
 
       const renderHelp = () => {
         const quickSteps = [
-          '打开“归档设置”，选择微信账号、要归档的群/好友、日期范围和输出目录；保存设置后点顶部“立即提取”执行第一次归档。',
+          '打开“采集设置”，选择微信账号、要归档的群/好友、日期范围和输出目录；保存设置后点顶部“立即提取”执行第一次归档。',
           '在“工作看板”查看消息统计、待办和负责人汇总；点“编辑”可修改负责人、截止日期/时间、优先级、备注，并设置置顶、稍后提醒或忽略该条到期提醒。',
-          '在“提醒规则”编辑关键词规则后，先点“预览命中”试跑，确认命中数量后再点“保存并应用规则”。',
+          '在“提醒与待办 → 提醒信息设置”编辑关键词规则后，先点“预览命中”试跑，确认命中数量后再点“保存并应用规则”；工作看板的“待办规则设置”可设置行动词、排除词和排除范围。',
           '在“报告推送”生成日报/周报，可导出 Word/PDF、Excel 台账、汇报包，也可手动点“AI 润色报告”；钉钉推送需要先填写自定义机器人 Webhook 并保存设置。',
           '定期到“备份维护”一键备份；换电脑或升级前先备份，恢复前请勾选确认。',
         ];
@@ -2440,9 +2685,11 @@ window.__ModuleLoader__.load({
           {
             title: '工作看板',
             lines: [
-              '按 7 天 / 30 天 / 近一年 / 全部切换范围；未完成、即将到期、已逾期、已完成、已隐藏可分别筛选。',
-              '看板主区左右两栏各占 50%：左侧“待办与跟进”，右侧“提醒信息 · 关键词命中”（最近 6 条）；下方“目标工作量”对齐左栏、“月度趋势”对齐右栏，宽度同样各占 50%。每条提醒都有独立的“标为已读/标为未读”按钮，也可打开原文/附件位置，或点“查看全部提醒”跳到提醒规则；提醒与待办是两套独立规则。',
-              '规则待办只从明确的请求/行动词（如请登记、提交、复核、催一下、对接等）提取；普通聊天、单纯 @ 或“收到，登记”不再算待办。可编辑、标记完成、隐藏误报，也可新增手动待办。',
+              '按 7 天 / 30 天 / 近一年 / 全部切换范围；看板只显示前 10 条未完成待办和前 10 条未读提醒，其他状态与全部记录在对应设置页底部。',
+              '看板主区左右两栏各占 50%：左侧“待办与跟进”（仅未完成，最多 10 条），右侧“提醒信息 · 关键词命中”（仅未读，最多 10 条）；两块标题旁分别有“待办规则设置”和“提醒信息设置”按钮。下方“目标工作量”对齐左栏、“月度趋势”对齐右栏，宽度同样各占 50%。每条提醒都有独立的“标为已读/标为未读”按钮，也可打开原文/附件位置，或点“查看全部提醒”跳到“提醒与待办 → 提醒信息设置”。',
+              '待办与提醒是两套独立规则；“待办与跟进”标题旁的“待办规则设置”可进入设置。规则待办只从行动词（如请登记、提交、复核、催一下、对接等）提取；可自定义行动词、排除词、排除发送人和排除目标，也可恢复默认并预览命中。普通聊天、单纯 @ 或“收到，登记”不再算待办。',
+              '规则待办可编辑、标记完成、隐藏误报，也可新增手动待办；关闭规则待办后，手动待办仍保留，但基于规则待办的到期提醒不再生成。',
+              '“待办规则设置”底部显示全部待办与跟进，可用未完成、即将到期、已逾期、已完成、已隐藏、全部筛选；“提醒信息设置”底部显示全部提醒（含已读和未读）。',
               '截止日期/时间为人工填写或规则推断，仅供参考；已逾期/今日到期/未来 3 天会在简报中分组，负责人汇总显示未完成数量。',
             ],
           },
@@ -2461,19 +2708,22 @@ window.__ModuleLoader__.load({
             ],
           },
           {
-            title: '归档设置',
+            title: '采集设置',
             lines: [
-              '选择目标、日期范围、输出目录和媒体提取/OCR/摘要选项，并设置后台监控开关和采集间隔（秒/分钟/小时，1 秒到 7 天）。',
-              '后台监控从上次同步位置持续归档新消息；“立即提取”按当前日期范围运行一次，运行期间会短暂暂停后台监控。',
-              '提取图片/文件只读取本机微信已有缓存；取不到缓存时保留占位符，可稍后在微信里打开或下载后再提取。',
+              '本页有四个子选项卡：“微信账号与采集目标”“日期范围、归档目录与提取内容”“后台自动监控 / 定时采集”“执行记录”。',
+              '在“微信账号与采集目标”选择账号与目标；在“日期范围、归档目录与提取内容”设置日期、输出和媒体提取/OCR/摘要选项。',
+              '在“后台自动监控 / 定时采集”设置监控开关和采集间隔（秒/分钟/小时，1 秒到 7 天）；“执行记录”保留本面板最近一次执行的输出。',
+              '后台监控从上次同步位置持续归档新消息；“立即提取”按当前日期范围运行一次，运行期间会短暂暂停后台监控。提取图片/文件只读取本机微信已有缓存；取不到缓存时保留占位符。',
             ],
           },
           {
-            title: '提醒规则',
+            title: '提醒与待办',
             lines: [
+              '“提醒信息设置”和“待办规则设置”是二级标签：前者用于关键词提醒，后者控制工作看板“待办与跟进”；二者互不影响。',
               '支持多条命名规则，每条可单独设置启用、关键词、排除词、排除发送人、适用目标、颜色和级别（普通/重要/紧急）。',
               '关键词必须完整连续出现；英文/数字按整词边界匹配；排除词优先于命中；排除发送人按显示名或 username 精确匹配。',
               '“预览命中”只读试算，不写提醒；确认后“保存并应用规则”会保存设置、重建提醒并重置已读状态。',
+              '“待办规则设置”可填写行动词、排除词、排除发送人，勾选排除目标，恢复默认行动词并预览；保存后立即重新计算工作看板待办，不重启采集监控。',
             ],
           },
           {
@@ -2536,8 +2786,8 @@ window.__ModuleLoader__.load({
               h('li', null, '本插件通过非官方方式只读解密本机个人微信数据库，不发送微信消息、不回复、不写微信原始数据库；需要微信正在运行并已登录，且微信版本/读取库兼容。'),
               h('li', null, '归档目录是本地明文 Markdown、图片和文件；备份 ZIP 还包含 runtime 设置（可能含 Webhook 和加签密钥），请勿公开分享归档、备份或设置截图。'),
               h('li', null, '只归档本机微信仍保留在数据库中的历史消息；已清理的消息无法找回。图片/文件只从本机已有缓存提取，OCR 依赖 Windows OCR 语言包。'),
-              h('li', null, '提醒规则、待办、摘要和报告都是规则式辅助，可能漏报或误报；最终以原始沟通内容为准。AI 润色同样需要人工核对。'),
-              h('li', null, '如果后台监控未运行：先确认设置已保存、监控开关已开启、微信和 DSH 都保持运行；在“归档设置”查看监控状态与最近日志。搜索不到旧消息时可到“备份维护”尝试重建搜索索引；缺少某些日期的消息可先运行“检查缺失日期”再补采。'),
+              h('li', null, '关键词提醒、待办规则、摘要和报告都是规则式辅助，可能漏报或误报；最终以原始沟通内容为准。AI 润色同样需要人工核对。'),
+              h('li', null, '如果后台监控未运行：先确认设置已保存、监控开关已开启、微信和 DSH 都保持运行；在“采集设置 → 后台自动监控 / 定时采集”查看监控状态与最近日志。搜索不到旧消息时可到“备份维护”尝试重建搜索索引；缺少某些日期的消息可先运行“检查缺失日期”再补采。'),
               h('li', null, '归档目录迁移或恢复后，如果界面数据没有立即更新，点顶部“刷新状态”；需要彻底重置后台监控时可修改并保存设置，或重新加载插件。'),
             ),
           ]),
@@ -2640,9 +2890,13 @@ window.__ModuleLoader__.load({
         activeTab === 'reports' ? renderReports() : null,
         activeTab === 'attachments' ? renderAttachments() : null,
         activeTab === 'maintenance' ? renderMaintenance() : null,
-        activeTab === 'settings' ? h('div', { className: 'wxa-layout' },
-          h('div', { className: 'wxa-col' },
-            h(Section, {
+        activeTab === 'settings' ? h('div', { className: 'wxa-stack' },
+          h('div', { className: 'wxa-seg wxa-rules-subtabs', role: 'tablist', 'aria-label': '采集设置二级分类' },
+            [['targets', '微信账号与采集目标'], ['content', '日期范围、归档目录与提取内容'], ['monitor', '后台自动监控 / 定时采集'], ['execution', '执行记录']].map(([id, label]) => h('button', {
+              key: id, type: 'button', className: settingsView === id ? 'active' : '', 'aria-pressed': settingsView === id, onClick: () => setSettingsView(id),
+            }, label))
+          ),
+          settingsView === 'targets' ? h(Section, {
               step: '1',
               title: '微信账号与采集目标',
               hint: '选择要读取的微信账号，再勾选需要归档的微信群和微信好友。切换账号会清空已选目标；“最近活跃”按本机数据活跃度判断，不代表账号当前一定可解密。',
@@ -2688,10 +2942,8 @@ window.__ModuleLoader__.load({
             loadingMore: friendLoadingMore,
             }),
           ]),
-            ])
-          ),
-          h('div', { className: 'wxa-col' },
-            h(Section, {
+            ]) : null,
+          settingsView === 'content' ? h(Section, {
               step: '2',
           title: '日期范围、归档目录与提取内容',
           hint: '日期为 Asia/Shanghai 本地日期，起止当天都包含；起始日期留空表示从上次同步水位增量采集，结束日期留空表示到当天。',
@@ -2744,9 +2996,9 @@ window.__ModuleLoader__.load({
             )
           ),
           h('p', { className: 'wxa-hint' }, '图片和文件只从本机微信已缓存的内容中提取；微信里没下载过的附件暂时会保留占位符。')
-        ]),
+        ]) : null,
 
-        h(Section, {
+        settingsView === 'monitor' ? h(Section, {
           step: '3',
           title: '后台自动监控 / 定时采集',
           hint: '开启后由 DSH 在后台启动只读监控进程，按固定间隔轮询微信数据库（近实时，不是推送）。监控始终按每日 Markdown 归档新消息到当天：已同步目标从上次水位继续，新目标从本页起始日期（留空=今天）开始；结束日期和区间合并导出只对“立即提取”生效。需要 DSH 保持运行、微信保持登录。',
@@ -2789,9 +3041,9 @@ window.__ModuleLoader__.load({
             h('summary', { className: 'wxa-hint' }, '监控日志（最近）'),
             h('pre', { className: 'wxa-status', style: { maxHeight: '160px', overflow: 'auto', margin: '8px 0 0' } }, watcher.log_tail)
           ) : null
-        ]),
+        ]) : null,
 
-        h(Section, {
+        settingsView === 'execution' ? h(Section, {
           step: '4',
           title: '执行记录',
           hint: '顶部“保存设置 / 立即提取”可直接操作；这里保留本面板最近一次执行的输出。',
@@ -2799,9 +3051,8 @@ window.__ModuleLoader__.load({
           runText
             ? h('pre', { className: 'wxa-status', style: { margin: 0 } }, runText)
             : h('div', { className: 'wxa-empty' }, '尚未在本次面板会话中执行提取。')
-        ])
-            )
-          ) : null,
+        ]) : null
+        ) : null,
         activeTab === 'search' ? h(Section, {
           step: '5',
           title: '全文搜索与工作摘要',

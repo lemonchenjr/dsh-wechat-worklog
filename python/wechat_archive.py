@@ -186,6 +186,11 @@ def _config(payload: dict) -> dict:
         "alertExcludeKeywords": legacy_excludes,
         "alertExcludeSenders": legacy_senders,
         "alertRules": _normalize_alert_rules(cfg, legacy_enabled, legacy_keywords, legacy_excludes, legacy_senders),
+        "todoRulesEnabled": cfg.get("todoRulesEnabled", True) is not False,
+        "todoActionWords": _keyword_list(cfg.get("todoActionWords"), list(TODO_ACTION_WORDS)),
+        "todoExcludeWords": _keyword_list(cfg.get("todoExcludeWords"), []),
+        "todoExcludeSenders": _keyword_list(cfg.get("todoExcludeSenders"), []),
+        "todoExcludeTargets": _keyword_list(cfg.get("todoExcludeTargets"), []),
         "autoBackupDir": str(cfg.get("autoBackupDir") or "").strip(),
         "autoBackupKeep": max(1, min(100, int(cfg.get("autoBackupKeep") or 10))) if str(cfg.get("autoBackupKeep") or "10").isdigit() else 10,
         "reportProjectName": str(cfg.get("reportProjectName") or "").strip(),
@@ -2470,6 +2475,11 @@ def cmd_dashboard(payload: dict) -> dict:
     todos: list[dict] = []
     risk_count = 0
     risk_set = set(SUMMARY_RISK_WORDS)
+    todo_rules_enabled = config.get("todoRulesEnabled", True) is not False
+    todo_action_words = _keyword_list(config.get("todoActionWords"), list(TODO_ACTION_WORDS))
+    todo_exclude_words = _keyword_list(config.get("todoExcludeWords"), [])
+    todo_exclude_senders = _keyword_list(config.get("todoExcludeSenders"), [])
+    todo_exclude_targets = _keyword_list(config.get("todoExcludeTargets"), [])
     for row in rows:
         sender = str(row["sender"] or "")
         date_str = str(row["date"] or "")
@@ -2499,7 +2509,17 @@ def cmd_dashboard(payload: dict) -> dict:
         body = _row_work_body(row)
         if not body:
             continue
-        actions = [word for word in TODO_ACTION_WORDS if word in body]
+        actions: list[str] = []
+        if (
+            todo_rules_enabled
+            and not _sender_is_excluded(sender, row["sender_username"], todo_exclude_senders)
+            and not (
+                todo_exclude_targets
+                and _rule_targets_chat({"targets": todo_exclude_targets}, chat_username, chat_name)
+            )
+            and not any(_keyword_occurs(body, word) for word in todo_exclude_words)
+        ):
+            actions = [word for word in todo_action_words if _keyword_occurs(body, word)]
         risks = [word for word in SUMMARY_RISK_WORDS if word in body]
         deadline_labels, deadline_date = _task_deadline(body, msg_date)
         # Only explicit request/action cues make a rule-based todo. A bare
@@ -2582,6 +2602,9 @@ def cmd_dashboard(payload: dict) -> dict:
     todos.sort(key=lambda item: (0 if item.get("pinned") and not item.get("hidden") else 1, status_order(item)))
     todo_open = sum(1 for item in visible_todos if not item["done"])
     todo_done = sum(1 for item in visible_todos if item["done"])
+    rule_todo_total = sum(1 for item in visible_todos if item.get("source") == "rule")
+    rule_todo_open = sum(1 for item in visible_todos if item.get("source") == "rule" and not item.get("done"))
+    manual_todo_total = sum(1 for item in visible_todos if item.get("source") == "manual")
     overdue_count = sum(1 for item in visible_todos if item["overdue"])
     due_soon_count = sum(1 for item in visible_todos if item.get("due_soon"))
     owner_stats: dict[str, dict] = {}
@@ -2605,6 +2628,8 @@ def cmd_dashboard(payload: dict) -> dict:
     summary = {
         "total_messages": len(rows), "active_targets": len(target_list), "active_senders": len(overall_senders),
         "todo_total": todos_total, "todo_open": todo_open, "todo_done": todo_done, "overdue": overdue_count,
+        "rule_todo_total": rule_todo_total, "rule_todo_open": rule_todo_open,
+        "manual_todo_total": manual_todo_total,
         "due_soon": due_soon_count,
         "risk_count": risk_count, "alerts_unread": alerts_unread,
     }

@@ -156,6 +156,42 @@ class AlertAndDashboardTests(unittest.TestCase):
             for useful in ("需要复核", "请于今天前提交资料", "拍个照片", "申请采购", "马上安排处理"):
                 self.assertTrue(any(useful in title for title in titles), useful)
 
+    def test_todo_rules_are_configurable_with_exclusions_and_defaults(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "archive"
+            self._fixture(out)
+            base = {"outputDir": str(out)}
+            default = wa.cmd_dashboard({"config": base, "args": {"days": 30}})
+            self.assertGreaterEqual(default["summary"]["rule_todo_total"], 3)
+
+            custom = {**base, "todoActionWords": ["复核"], "todoExcludeWords": []}
+            board = wa.cmd_dashboard({"config": custom, "args": {"days": 30}})
+            self.assertEqual(board["summary"]["rule_todo_total"], 1)
+            rule_item = next(item for item in board["todos"] if item["source"] == "rule")
+            self.assertEqual(rule_item["actions"], ["复核"])
+            self.assertIn("付款需要复核", rule_item["snippet"])
+
+            excluded = {**custom, "todoExcludeWords": ["付款"]}
+            self.assertEqual(
+                wa.cmd_dashboard({"config": excluded, "args": {"days": 30}})["summary"]["rule_todo_total"], 0,
+            )
+            sender_excluded = {**custom, "todoExcludeSenders": ["李四"]}
+            self.assertEqual(
+                wa.cmd_dashboard({"config": sender_excluded, "args": {"days": 30}})["summary"]["rule_todo_total"], 0,
+            )
+            target_excluded = {**custom, "todoExcludeTargets": ["测试群"]}
+            self.assertEqual(
+                wa.cmd_dashboard({"config": target_excluded, "args": {"days": 30}})["summary"]["rule_todo_total"], 0,
+            )
+
+            created = wa.cmd_task_create({"config": base, "args": {"title": "手动保留"}})
+            self.assertTrue(created["ok"], created)
+            disabled = {**custom, "todoRulesEnabled": False}
+            disabled_board = wa.cmd_dashboard({"config": disabled, "args": {"days": 30}})
+            self.assertEqual(disabled_board["summary"]["rule_todo_total"], 0)
+            self.assertEqual(disabled_board["summary"]["manual_todo_total"], 1)
+            self.assertTrue(any(item["source"] == "manual" and item["title"] == "手动保留" for item in disabled_board["todos"]))
+
     def test_alert_disabled_and_default_keywords(self) -> None:
         cfg = wa._config({"config": {"outputDir": "X", "alertsEnabled": False}})
         self.assertFalse(cfg["alertsEnabled"])
