@@ -1,14 +1,22 @@
 # 微信工作助理（dsh-wechat-worklog）
 
+> 实时监控微信消息，自动把相关内容整理成待办、提醒、摘要和报告，重要事项不再漏掉。
+
 DSH 插件：只读采集本机个人微信指定账号、群/好友的消息，按目标分文件夹保存 Markdown，并提取图片和文件；提供独立设置面板、实时监控/定时采集、规则式摘要、本地全文搜索（含图片 OCR 文本）、多规则关键词提醒（可先试跑预览）、可配置待办规则、工作看板、可编辑待办与到期提醒、日报/周报 Word/PDF/Excel 导出、AI 润色、汇报包、钉钉定时推送、备份恢复、归档健康检查和附件中心。
 
 隐私、数据存放与合规边界见 [PRIVACY.md](PRIVACY.md)。插件只处理本机有权访问的数据，不会自动上传；请勿把 `runtime/`、归档目录、备份或包含 Webhook/Token 的设置文件提交到公开仓库。
 
 ## 兼容性
 
-v0.7.11 起适配 **DSH 0.4.0-rc.1**，`package.json` 的 `engines.dsh` 为 `^0.4.0-rc.1`。宿主使用的 `ctx.tools.register`、`ctx.effect`、`webServer.register`、`ctx.slots` 和 `ctx.get("llm")` 在 0.4.0-rc.1 中仍可用；DSH 升级指南中涉及的自定义 preset/工具选择器、Timer 服务迁移、Cordis 关联服务键、Workspace/Session/Forge 接口及 LLM 类型声明变更不适用于本插件。若仍停留在 DSH 0.3.x，请使用对应旧版插件（v0.7.10 及以前）。
+当前版本 **v0.8.0** 适配 **DSH 0.4.0-rc.1**，`package.json` 的 `engines.dsh` 为 `^0.4.0-rc.1`。宿主使用的 `ctx.tools.register`、`ctx.effect`、`webServer.register`、`ctx.slots` 和 `ctx.get("llm")` 在 0.4.0-rc.1 中仍可用；DSH 升级指南中涉及的自定义 preset/工具选择器、Timer 服务迁移、Cordis 关联服务键、Workspace/Session/Forge 接口及 LLM 类型声明变更不适用于本插件。若仍停留在 DSH 0.3.x，请使用对应旧版插件（v0.7.10 及以前）。
 
 ## 安装
+
+- 在终端中直接安装 GitHub 上的 v0.8.0：
+
+  ```bash
+  dsh plugin --profile desktop add github:lemonchenjr/dsh-wechat-worklog#v0.8.0
+  ```
 
 - 从 Release 下载完整分发包后，**先解压**到包含 `package.json` 的 `dsh-wechat-worklog/` 目录，再用 DSH 插件管理选择该目录安装（或使用 `plugin_manager install_bundle target="file:<解压目录>\dsh-wechat-worklog"`）。不要把 ZIP 文件直接作为 pnpm 的安装目录，否则会报 `ERR_PNPM_NOT_PACKAGE_DIRECTORY`。
 - 分发包自带 `python/site-packages/`；`package.json` 的 `files` 白名单包含 `python/site-packages/**`，安装时 pnpm 不会丢失 `wechatauto-replica`、OCR、ReportLab 等依赖。
@@ -165,3 +173,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\python\setup.ps1
 - 只能导出本机微信数据库还保留着的历史；已被清理的消息无法恢复。撤回消息按采集时数据库内容为准。
 - 归档是本地明文 Markdown 和附件，请自行做好访问控制；不要把归档目录放在不受控的同步/共享位置。
 - 插件不发送微信消息、不回复、不改好友备注、不写微信原始数据库；输出文件被手工编辑后不会被覆盖。只有用户启用钉钉推送后，Host 才会向配置的钉钉 Webhook 发送工作简报；只有用户手动点击时才会调用模型做 AI 润色。
+
+## 许可证
+
+本项目使用 [MIT License](LICENSE)。
