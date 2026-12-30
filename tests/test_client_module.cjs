@@ -49,7 +49,7 @@ assert.equal(sidebar.options.order, 5);
 assert.equal(sidebar.options.label, "微信工作助理");
 assert.equal(typeof sidebar.component, "function");
 const source = fs.readFileSync(clientPath, "utf8");
-for (const marker of ["预览命中", "保存并应用规则", "备份维护", "一键备份整个工作助理", "AI 润色报告", "生成汇报包", "导出 Excel 台账", "同时推送到期提醒", "使用说明 · 快速开始", "提醒已按新规则重建", "alertConfigSignature", "提醒信息 · 关键词命中", "查看全部提醒", "标为未读", "wxa-dash-layout", "提醒信息设置", "待办规则设置", "保存并应用待办规则", "恢复默认行动词", "todo-rules/preview", "全部待办与跟进", "全部提醒（共", "settingsView", "采集设置", "采集设置二级分类"]) {
+for (const marker of ["预览命中", "保存并应用规则", "备份维护", "一键备份整个工作助理", "AI 润色报告", "生成汇报包", "导出 Excel 台账", "同时推送到期提醒", "使用说明 · 快速开始", "提醒已按新规则重建", "alertConfigSignature", "提醒信息 · 关键词命中", "查看全部提醒", "标为未读", "wxa-dash-layout", "提醒信息设置", "待办规则设置", "保存并应用待办规则", "恢复默认行动词", "todo-rules/preview", "全部待办与跟进", "全部提醒（共", "settingsView", "采集设置", "采集设置二级分类", "alertArchiveDays", "归档已读", "归档所选", "归档提醒（${total} 条）", "归档待办（", "加载更多待办", "todo_limit=${todoLimit}", "archived_only=1", "清理全部归档", "wxa-collapse-toggle", "collapsible: true", "todoArchiveOpen", "alertArchiveOpen", "aria-expanded"]) {
   assert.ok(source.includes(marker), `client includes ${marker}`);
 }
 const navOrder = ["id: 'dashboard', label: '工作看板'", "id: 'search', label: '搜索摘要'", "id: 'attachments', label: '附件中心'", "id: 'settings', label: '采集设置'", "id: 'alerts', label: '提醒与待办'", "id: 'reports', label: '报告推送'", "id: 'maintenance', label: '备份维护'", "id: 'help', label: '使用说明'"];

@@ -224,6 +224,13 @@ window.__ModuleLoader__.load({
       .wxa-link-btn { border:none; background:transparent; padding:0; color:var(--dsw-alias-brand-primary); font-size:11px; font-weight:600; cursor:pointer; }
       .wxa-link-btn:hover:not(:disabled) { text-decoration:underline; }
       .wxa-link-btn:disabled { opacity:.5; cursor:not-allowed; }
+      .wxa-link-danger { color:var(--dsw-alias-state-error-primary); }
+      .wxa-collapse-toggle { width:100%; box-sizing:border-box; border:0; border-bottom:1px solid var(--dsw-alias-border-l1); color:inherit; font:inherit; text-align:left; cursor:pointer; }
+      .wxa-collapse-toggle:hover { background:color-mix(in srgb, var(--dsw-alias-bg-layer-2) 72%, var(--dsw-alias-bg-layer-1)); }
+      .wxa-collapse-toggle:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:-2px; }
+      .wxa-collapse-title { font-size:13px; font-weight:650; color:var(--dsw-alias-label-primary); letter-spacing:.01em; }
+      .wxa-collapse-caret { margin-left:auto; flex:none; color:var(--dsw-alias-label-secondary); font-size:12px; }
+      .wxa-card.is-collapsed .wxa-collapse-toggle { border-bottom:none; }
       .wxa-workload { display:flex; flex-direction:column; gap:11px; }
       .wxa-work-row { display:flex; flex-direction:column; gap:5px; min-width:0; }
       .wxa-work-head { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; }
@@ -586,7 +593,27 @@ window.__ModuleLoader__.load({
       return 'blue';
     }
 
-    function Section({ step, title, hint, children }) {
+    function Section({ step, title, hint, children, collapsible = false, open = true, onToggle }) {
+      if (collapsible) {
+        return h('section', { className: `wxa-card tone-${accentTone(title)} ${open ? 'is-open' : 'is-collapsed'}` },
+          h('button', {
+            type: 'button', className: 'wxa-card-head wxa-collapse-toggle',
+            'aria-expanded': open, 'aria-label': `${open ? '收起' : '展开'}${title}`,
+            title: open ? '点击收起' : '点击展开',
+            onClick: onToggle,
+          },
+            step ? h('span', { className: 'wxa-step', 'aria-hidden': true }, step) : null,
+            h('span', { className: 'wxa-collapse-title' }, title),
+            h('span', { className: 'wxa-collapse-caret', 'aria-hidden': true }, open ? '▴' : '▾')
+          ),
+          open
+            ? h('div', { className: 'wxa-card-body' },
+                hint ? h('p', { className: 'wxa-hint' }, hint) : null,
+                children
+              )
+            : null
+        );
+      }
       return h('section', { className: `wxa-card tone-${accentTone(title)}` },
         h('div', { className: 'wxa-card-head' },
           step ? h('span', { className: 'wxa-step', 'aria-hidden': true }, step) : null,
@@ -663,6 +690,18 @@ window.__ModuleLoader__.load({
       const [todoExcludeSendersText, setTodoExcludeSendersText] = useState('');
       const [todoPreview, setTodoPreview] = useState(null);
       const [todoPreviewLoading, setTodoPreviewLoading] = useState(false);
+      const [todoLimit, setTodoLimit] = useState(300);
+      const [todoArchive, setTodoArchive] = useState({ results: [], total: 0 });
+      const [todoArchiveLoading, setTodoArchiveLoading] = useState(false);
+      const [todoArchiveError, setTodoArchiveError] = useState('');
+      const [todoArchiveQuery, setTodoArchiveQuery] = useState('');
+      const [todoArchiveTick, setTodoArchiveTick] = useState(0);
+      const [todoArchiveBusy, setTodoArchiveBusy] = useState('');
+      const [todoArchiveOpen, setTodoArchiveOpen] = useState(false);
+      const [alertArchive, setAlertArchive] = useState({ results: [], total: 0 });
+      const [alertArchiveQuery, setAlertArchiveQuery] = useState('');
+      const [alertArchiveOpen, setAlertArchiveOpen] = useState(false);
+      const [selectedAlertIds, setSelectedAlertIds] = useState([]);
       const [backupStatus, setBackupStatus] = useState(null);
       const [backupInfo, setBackupInfo] = useState(null);
       const [backupLoading, setBackupLoading] = useState(false);
@@ -793,7 +832,7 @@ window.__ModuleLoader__.load({
         let alive = true;
         setDashboardLoading(true);
         setDashboardError('');
-        apiGet(`/dashboard?days=${dashboardDays}`)
+        apiGet(`/dashboard?days=${dashboardDays}&todo_limit=${todoLimit}`)
           .then((data) => {
             if (!alive) return;
             if (data.ok === false) throw new Error((data.error && data.error.message) || '加载看板失败');
@@ -806,7 +845,7 @@ window.__ModuleLoader__.load({
             if (alive) setDashboardLoading(false);
           });
         return () => { alive = false; };
-      }, [hasSettings, dashboardDays, dashboardTick]);
+      }, [hasSettings, dashboardDays, dashboardTick, todoLimit]);
 
       useEffect(() => {
         if (!hasSettings) return undefined;
@@ -815,24 +854,30 @@ window.__ModuleLoader__.load({
         setAlertsError('');
         (async () => {
           try {
-            const collected = [];
-            let page = null;
-            let offset = 0;
-            for (let index = 0; index < 1000; index += 1) {
-              const data = await apiGet(`/alerts?limit=100&offset=${offset}`);
-              if (data.ok === false) throw new Error((data.error && data.error.message) || '加载提醒失败');
-              page = data;
-              const rows = Array.isArray(data.results) ? data.results : [];
-              collected.push(...rows);
-              offset += rows.length;
-              if (!rows.length || offset >= (Number(data.total) || 0)) break;
-            }
+            const loadAll = async (suffix) => {
+              const collected = [];
+              let page = null;
+              let offset = 0;
+              for (let index = 0; index < 1000; index += 1) {
+                const data = await apiGet(`/alerts?limit=100&offset=${offset}${suffix}`);
+                if (data.ok === false) throw new Error((data.error && data.error.message) || '加载提醒失败');
+                page = data;
+                const rows = Array.isArray(data.results) ? data.results : [];
+                collected.push(...rows);
+                offset += rows.length;
+                if (!rows.length || offset >= (Number(data.total) || 0)) break;
+              }
+              return {
+                ...(page || {}),
+                results: collected, limit: collected.length, offset: 0,
+                total: page && page.total !== undefined ? page.total : collected.length,
+              };
+            };
+            const [activeData, archiveData] = await Promise.all([loadAll(''), loadAll('&archived_only=1')]);
             if (!alive) return;
-            setAlerts({
-              ...(page || {}),
-              results: collected, limit: collected.length, offset: 0,
-              total: page && page.total !== undefined ? page.total : collected.length,
-            });
+            setAlerts(activeData);
+            setAlertArchive({ results: archiveData.results || [], total: Number(archiveData.total) || 0 });
+            setSelectedAlertIds((previous) => previous.filter((id) => (activeData.results || []).some((row) => row.id === id)));
           } catch (error) {
             if (alive) setAlertsError(error.message);
           } finally {
@@ -841,6 +886,40 @@ window.__ModuleLoader__.load({
         })();
         return () => { alive = false; };
       }, [hasSettings, alertsTick]);
+
+      useEffect(() => {
+        if (!hasSettings) return undefined;
+        let alive = true;
+        setTodoArchiveLoading(true);
+        setTodoArchiveError('');
+        (async () => {
+          try {
+            const collected = [];
+            let page = null;
+            let offset = 0;
+            for (let index = 0; index < 1000; index += 1) {
+              const params = new URLSearchParams({ limit: '500', offset: String(offset) });
+              const data = await apiGet(`/task/archive?${params.toString()}`);
+              if (data.ok === false) throw new Error((data.error && data.error.message) || '加载归档待办失败');
+              page = data;
+              const rows = Array.isArray(data.results) ? data.results : [];
+              collected.push(...rows);
+              offset += rows.length;
+              if (!rows.length || offset >= (Number(data.total) || 0)) break;
+            }
+            if (!alive) return;
+            setTodoArchive({
+              results: collected,
+              total: page && page.total !== undefined ? Number(page.total) || 0 : collected.length,
+            });
+          } catch (error) {
+            if (alive) setTodoArchiveError(error.message);
+          } finally {
+            if (alive) setTodoArchiveLoading(false);
+          }
+        })();
+        return () => { alive = false; };
+      }, [hasSettings, todoArchiveTick]);
 
       useEffect(() => {
         if (!hasSettings || activeTab !== 'attachments') return undefined;
@@ -1031,6 +1110,8 @@ window.__ModuleLoader__.load({
         if (alertRulesDraft.some((rule) => parseKeywordText(rule.keywordsText).length === 0)) return '每条提醒规则至少需要一个关键词';
         if (settings.todoRulesEnabled !== false && parseKeywordText(todoActionWordsText).length === 0) return '启用规则待办时至少需要一个行动词';
         if (Number(settings.autoBackupIntervalDays || 7) < 1 || Number(settings.autoBackupIntervalDays || 7) > 365) return '自动备份间隔必须是 1–365 天';
+        const archiveDays = Number(settings.alertArchiveDays);
+        if (!Number.isInteger(archiveDays) || archiveDays < 0 || archiveDays > 3650) return '提醒自动归档天数必须是 0–3650 之间的整数（0=不自动归档）';
         return '';
       };
 
@@ -1050,6 +1131,7 @@ window.__ModuleLoader__.load({
         alertExcludeKeywords: parseKeywordText(alertExcludeText),
         alertExcludeSenders: parseKeywordText(alertExcludeSendersText),
         alertRules: serializeAlertRules(),
+        alertArchiveDays: Number(settings.alertArchiveDays),
         todoRulesEnabled: settings.todoRulesEnabled !== false,
         todoActionWords: parseKeywordText(todoActionWordsText),
         todoExcludeWords: parseKeywordText(todoExcludeWordsText),
@@ -1079,6 +1161,7 @@ window.__ModuleLoader__.load({
           syncTodoRuleTexts(data.settings);
           setWatcher(data.watcher || null);
           setDashboardTick((value) => value + 1);
+          setAlertsTick((value) => value + 1);
           let noticeText = options && options.successText
             ? options.successText
             : (data.settings.monitorEnabled ? '设置已保存，后台监控已应用' : '设置已保存');
@@ -1398,6 +1481,70 @@ window.__ModuleLoader__.load({
         if (ok) setTodoPreview(null);
       };
 
+      const confirmAction = (message) => typeof window === 'undefined' || typeof window.confirm !== 'function' || window.confirm(message);
+
+      const runAlertArchiveAction = async (path, payload, successText) => {
+        setAlertBusy('manage');
+        try {
+          const data = await apiPost(path, payload);
+          if (data.ok === false) throw new Error((data.error && data.error.message) || '操作失败');
+          const changed = data.archived ?? data.deleted ?? data.restored ?? 0;
+          setNotice({ kind: 'ok', text: `${successText}：${changed} 条` });
+          setSelectedAlertIds([]);
+          setAlertsTick((value) => value + 1);
+          setDashboardTick((value) => value + 1);
+        } catch (error) {
+          setNotice({ kind: 'error', text: `${successText}失败：${error.message}` });
+        } finally {
+          setAlertBusy('');
+        }
+      };
+
+      const archiveAlertsByIds = (ids) => runAlertArchiveAction('/alerts/archive', { ids }, '已归档提醒');
+      const archiveReadAlerts = () => runAlertArchiveAction('/alerts/archive', { mode: 'read' }, '已归档已读提醒');
+      const restoreArchivedAlerts = (ids) => runAlertArchiveAction('/alerts/restore', { ids }, '已恢复提醒');
+      const deleteAlertsByIds = (ids) => {
+        if (!confirmAction(`确定永久删除选中的 ${ids.length} 条提醒？彻底删除后重新扫描规则也不会再生成这些提醒。`)) return undefined;
+        return runAlertArchiveAction('/alerts/delete', { ids }, '已彻底删除提醒');
+      };
+      const deleteReadAlerts = () => {
+        if (!confirmAction('确定永久删除全部已读提醒？彻底删除后重新扫描规则也不会再生成这些提醒。')) return undefined;
+        return runAlertArchiveAction('/alerts/delete', { mode: 'read' }, '已彻底删除已读提醒');
+      };
+      const purgeArchivedAlerts = (ids) => {
+        const message = ids ? `确定彻底清理选中的 ${ids.length} 条归档提醒？` : '确定彻底清理全部归档提醒？清理后无法恢复。';
+        if (!confirmAction(message)) return undefined;
+        return runAlertArchiveAction('/alerts/archive/delete', ids ? { ids } : { mode: 'all' }, '已清理归档提醒');
+      };
+      const toggleAlertSelection = (id) => {
+        setSelectedAlertIds((previous) => previous.includes(id) ? previous.filter((item) => item !== id) : [...previous, id]);
+      };
+
+      const runTodoArchiveAction = async (path, payload, successText) => {
+        setTodoArchiveBusy('manage');
+        try {
+          const data = await apiPost(path, payload);
+          if (data.ok === false) throw new Error((data.error && data.error.message) || '操作失败');
+          const changed = data.archived ?? data.restored ?? data.deleted ?? 0;
+          setNotice({ kind: 'ok', text: `${successText}：${changed} 条` });
+          setTodoArchiveTick((value) => value + 1);
+          setDashboardTick((value) => value + 1);
+        } catch (error) {
+          setNotice({ kind: 'error', text: `${successText}失败：${error.message}` });
+        } finally {
+          setTodoArchiveBusy('');
+        }
+      };
+
+      const archiveCompletedTodos = () => runTodoArchiveAction('/task/archive', { mode: 'done', days: dashboardDays }, '已归档已完成待办');
+      const archiveOneTodo = (key) => runTodoArchiveAction('/task/archive', { keys: [key], days: dashboardDays }, '已归档待办');
+      const restoreArchivedTodos = (ids) => runTodoArchiveAction('/task/restore', { ids }, '已恢复待办');
+      const purgeArchivedTodos = (ids) => {
+        const message = ids ? `确定彻底清理选中的 ${ids.length} 条归档待办？` : '确定彻底清理全部归档待办？清理后不可恢复。';
+        if (!confirmAction(message)) return undefined;
+        return runTodoArchiveAction('/task/archive/delete', ids ? { ids } : { mode: 'all' }, '已清理归档待办');
+      };
+
       const toggleTask = async (item) => {
         const nextDone = !item.done;
         try {
@@ -1416,6 +1563,7 @@ window.__ModuleLoader__.load({
       const changeDashboardDays = (days) => {
         setDashboardDays(days);
         setTaskFilter('all');
+        setTodoLimit(300);
       };
 
       const openNewTask = () => {
@@ -1874,7 +2022,8 @@ window.__ModuleLoader__.load({
             item.source === 'manual' ? h('span', { className: 'wxa-tag primary' }, '手动新增') : null,
             item.actions && item.actions.length ? h('span', { className: 'wxa-tag primary' }, item.actions.slice(0, 3).join(' / ')) : null,
             h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => openEditTask(item) }, '编辑'),
-            item.archive_file ? h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => openLocation(item.archive_file) }, '查看原文') : null
+            item.archive_file ? h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => openLocation(item.archive_file) }, '查看原文') : null,
+            item.done ? h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => archiveOneTodo(item.key), disabled: Boolean(todoArchiveBusy) }, todoArchiveBusy ? '归档中…' : '归档') : null
           ),
           item.note ? h('div', { className: 'wxa-task-note' }, `备注：${item.note}`) : null
         )
@@ -2130,11 +2279,15 @@ window.__ModuleLoader__.load({
         const rangeLabel = dashboard && dashboard.range
           ? `${dashboard.range.label}（${dashboard.range.since || '最早'} ~ ${dashboard.range.until || '今天'}）`
           : '当前看板范围';
+        const allTotal = Number.isFinite(Number(dashboard && dashboard.todos_all_total))
+          ? Number(dashboard.todos_all_total)
+          : todos.length;
+        const hasMore = todos.length < allTotal;
         const filterLabels = [['all', '全部'], ['open', '未完成'], ['done', '已完成'], ['hidden', '已隐藏'], ['due', '即将到期'], ['overdue', '已逾期']];
         return h(Section, {
           step: '☑',
           title: `全部待办与跟进（${filteredTodos.length}）`,
-          hint: `当前看板范围 ${rangeLabel} 的全部待办信息；与工作看板共用数据。默认“全部”显示未完成、已完成及已隐藏记录。`,
+          hint: `当前看板范围 ${rangeLabel} 的全部待办信息；与工作看板共用数据。默认“全部”显示未完成、已完成及已隐藏记录。已加载 ${todos.length} / 共 ${allTotal} 条。`,
         }, [
           h('div', { className: 'wxa-actions' },
             h('div', { className: 'wxa-seg', role: 'group', 'aria-label': '全部待办筛选' },
@@ -2142,13 +2295,70 @@ window.__ModuleLoader__.load({
                 key: id, type: 'button', className: taskFilter === id ? 'active' : '', onClick: () => setTaskFilter(id),
               }, label))
             ),
-            h('span', { className: 'wxa-hint' }, `当前显示 ${filteredTodos.length} 条 / 共 ${todos.length} 条`)
+            h('button', { type: 'button', className: 'wxa-btn', onClick: archiveCompletedTodos, disabled: Boolean(todoArchiveBusy) || !dashboard }, todoArchiveBusy ? '归档中…' : '归档已完成'),
+            hasMore ? h('button', { type: 'button', className: 'wxa-btn primary', onClick: () => setTodoLimit((value) => Math.min(100000, value + 100)), disabled: dashboardLoading }, dashboardLoading ? '加载中…' : '加载更多待办') : null,
+            h('span', { className: 'wxa-hint' }, `当前显示 ${filteredTodos.length} 条 / 已加载 ${todos.length} 条 / 共 ${allTotal} 条`)
           ),
           !dashboard
             ? h('div', { className: 'wxa-empty' }, '正在加载待办…')
             : filteredTodos.length
               ? h('div', { className: 'wxa-task-list' }, filteredTodos.map(renderTaskRow))
               : h('div', { className: 'wxa-empty' }, taskFilter === 'all' ? '当前范围内暂无待办。' : '没有符合筛选条件的待办。')
+        ]);
+      };
+
+      const renderTodoArchive = () => {
+        const archivedAll = Array.isArray(todoArchive && todoArchive.results) ? todoArchive.results : [];
+        const total = Number(todoArchive && todoArchive.total) || 0;
+        const needle = todoArchiveQuery.trim().toLowerCase();
+        const archivedTodos = needle
+          ? archivedAll.filter((item) => [
+              item.title, item.owner, item.chat, item.sender, item.date, item.time, item.archived_at,
+            ].join(' ').toLowerCase().includes(needle))
+          : archivedAll;
+        const busy = Boolean(todoArchiveBusy);
+        const priorityLabel = (value) => value === 'high' ? '高' : value === 'low' ? '低' : '中';
+        return h(Section, {
+          title: `归档待办（${total} 条）`,
+          hint: `归档待办不显示在工作看板和“全部待办与跟进”中；可按标题、负责人、聊天或日期查询，支持恢复和彻底清理；彻底清理规则待办后，重新扫描规则也不会再生成为待办。${needle ? ` 当前匹配 ${archivedTodos.length} 条。` : ''}`,
+          collapsible: true,
+          open: todoArchiveOpen,
+          onToggle: () => {
+            if (todoArchiveOpen) setTodoArchiveQuery('');
+            setTodoArchiveOpen(!todoArchiveOpen);
+          },
+        }, [
+          h('div', { className: 'wxa-actions', style: { alignItems: 'center' } },
+            h('input', {
+              className: 'wxa-input', type: 'search', style: { flex: '1 1 280px', maxWidth: '520px' },
+              placeholder: '查询归档待办：标题、负责人、聊天、日期',
+              value: todoArchiveQuery, disabled: busy,
+              onChange: (event) => setTodoArchiveQuery(event.target.value),
+            }),
+            h('button', {
+              type: 'button', className: 'wxa-btn wxa-btn-danger',
+              onClick: () => purgeArchivedTodos(), disabled: busy || total === 0,
+            }, busy ? '处理中…' : '彻底清理全部归档')
+          ),
+          todoArchiveError ? h('div', { className: 'wxa-status wxa-error', role: 'alert' }, todoArchiveError) : null,
+          todoArchiveLoading && archivedTodos.length === 0
+            ? h('div', { className: 'wxa-empty' }, '正在加载归档待办…')
+            : archivedTodos.length
+              ? h('div', { className: 'wxa-task-list' }, archivedTodos.map((item) => h('div', { key: item.archive_id, className: 'wxa-task' },
+                  h('div', { className: 'wxa-task-main' },
+                    h('div', { className: 'wxa-task-text' }, item.title || item.snippet || ''),
+                    h('div', { className: 'wxa-task-meta' },
+                      h('span', null, `${item.date || ''} ${item.time || ''} · ${item.chat || (item.source === 'manual' ? '手动待办' : '未知')}`),
+                      h('span', { className: 'wxa-tag' }, item.source === 'manual' ? '手动待办' : '规则待办'),
+                      item.done ? h('span', { className: 'wxa-tag' }, '已完成') : h('span', { className: 'wxa-tag' }, '未完成'),
+                      h('span', { className: 'wxa-tag' }, `优先级 ${priorityLabel(item.priority)}`),
+                      h('span', { className: 'wxa-tag' }, `归档 ${item.archived_at || ''}`),
+                      h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => restoreArchivedTodos([item.archive_id]), disabled: busy }, '恢复'),
+                      h('button', { type: 'button', className: 'wxa-link-btn wxa-link-danger', onClick: () => purgeArchivedTodos([item.archive_id]), disabled: busy }, '彻底清理')
+                    )
+                  )
+                )))
+              : h('div', { className: 'wxa-empty' }, todoArchiveQuery.trim() ? '没有匹配的归档待办。' : '暂无归档待办。已完成的待办可点上方“归档已完成”归档。')
         ]);
       };
 
@@ -2171,7 +2381,76 @@ window.__ModuleLoader__.load({
             onClick: () => setRulesView('todo'),
           }, '待办规则设置')
         );
-        if (rulesView === 'todo') return h('div', { className: 'wxa-stack' }, rulesSwitch, renderTodoRules(), renderTodoHistory());
+        const activeTotal = Number(alerts && alerts.total) || rows.length;
+        const readCount = Math.max(0, activeTotal - unread);
+        const selectedCount = selectedAlertIds.length;
+        const allSelected = rows.length > 0 && selectedCount === rows.length;
+        const renderAlertArchive = () => {
+          const archivedAll = Array.isArray(alertArchive && alertArchive.results) ? alertArchive.results : [];
+          const total = Number(alertArchive && alertArchive.total) || 0;
+          const needle = alertArchiveQuery.trim().toLowerCase();
+          const archivedRows = needle
+            ? archivedAll.filter((item) => [
+                item.date, item.time, item.sender, item.chat, item.rule_name,
+                item.keyword, item.snippet, item.archived_at,
+              ].join(' ').toLowerCase().includes(needle))
+            : archivedAll;
+          const busy = Boolean(alertBusy);
+          const restoreVisible = () => {
+            const ids = archivedRows.map((item) => item.id);
+            if (!ids.length) return;
+            if (ids.length > 1 && !confirmAction(`确定恢复当前显示的 ${ids.length} 条归档提醒？`)) return;
+            restoreArchivedAlerts(ids);
+          };
+          return h(Section, {
+            title: `归档提醒（${total} 条）`,
+            hint: `手动归档、超过自动归档天数的提醒都保存在这里；不会出现在工作看板。展开后可按内容、规则、关键词、发送人或日期查询，支持恢复和彻底清理；彻底清理后重新扫描规则也不会再生成这些提醒。${needle ? ` 当前匹配 ${archivedRows.length} 条。` : ''}`,
+            collapsible: true,
+            open: alertArchiveOpen,
+            onToggle: () => {
+              if (alertArchiveOpen) setAlertArchiveQuery('');
+              setAlertArchiveOpen(!alertArchiveOpen);
+            },
+          }, [
+            h('div', { className: 'wxa-actions', style: { alignItems: 'center' } },
+              h('input', {
+                className: 'wxa-input', type: 'search', style: { flex: '1 1 260px', maxWidth: '520px' },
+                placeholder: '查询归档提醒：内容、规则、关键词、发送人、聊天、日期',
+                value: alertArchiveQuery, disabled: busy,
+                onChange: (event) => setAlertArchiveQuery(event.target.value),
+              }),
+              h('button', { type: 'button', className: 'wxa-btn', onClick: restoreVisible, disabled: busy || !archivedRows.length }, '恢复当前结果'),
+              h('button', { type: 'button', className: 'wxa-btn wxa-btn-danger', onClick: () => purgeArchivedAlerts(archivedRows.map((item) => item.id)), disabled: busy || !archivedRows.length }, '清理当前结果'),
+              h('button', { type: 'button', className: 'wxa-btn wxa-btn-danger', onClick: () => purgeArchivedAlerts(), disabled: busy || !total }, '清理全部归档')
+            ),
+            alertsLoading && archivedAll.length === 0
+              ? h('div', { className: 'wxa-empty' }, '正在加载归档提醒…')
+              : archivedRows.length
+                ? h('div', { className: 'wxa-alert-list' },
+                    archivedRows.map((item) => h('div', { key: item.id, className: 'wxa-alert-item' },
+                      h('div', { className: 'wxa-task-main' },
+                        h('div', { className: 'wxa-alert-top' },
+                          h('span', { className: `wxa-tag ${alertColorClass(item.rule_color)}` }, item.rule_name || '提醒规则'),
+                          h('span', { className: 'wxa-tag' }, alertLevelLabel(item.rule_level)),
+                          h('span', { className: 'wxa-tag primary' }, item.keyword || '关键词'),
+                          item.read ? h('span', { className: 'wxa-tag' }, '已读') : h('span', { className: 'wxa-tag danger' }, '未读'),
+                          h('span', { className: 'wxa-hint' }, `${item.date || ''} ${item.time || ''} · ${item.sender || '未知'} · ${item.chat || ''}`)
+                        ),
+                        h('div', { className: 'wxa-task-text' }, item.snippet || ''),
+                        h('div', { className: 'wxa-actions' },
+                          h('span', { className: 'wxa-hint' }, `归档于 ${item.archived_at || '未知时间'}`),
+                          h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => restoreArchivedAlerts([item.id]), disabled: busy }, '恢复'),
+                          h('button', { type: 'button', className: 'wxa-link-btn wxa-link-danger', onClick: () => purgeArchivedAlerts([item.id]), disabled: busy }, '彻底清理'),
+                          item.archive_file ? h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => openLocation(item.archive_file) }, '打开原文位置') : null,
+                          item.media_file ? h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => openLocation(item.media_file) }, '打开附件位置') : null
+                        )
+                      )
+                    ))
+                  )
+                : h('div', { className: 'wxa-empty' }, needle ? '没有匹配的归档提醒。' : '暂无归档提醒。可在上方选择提醒归档，或等待超过自动归档天数。')
+          ]);
+        };
+        if (rulesView === 'todo') return h('div', { className: 'wxa-stack' }, rulesSwitch, renderTodoRules(), renderTodoHistory(), renderTodoArchive());
         return h('div', { className: 'wxa-stack' }, rulesSwitch,
           h(Section, {
             step: '✦',
@@ -2280,6 +2559,19 @@ window.__ModuleLoader__.load({
                 );
               })
             ),
+            h('div', { className: 'wxa-actions', style: { alignItems: 'center' } },
+              h('label', { className: 'wxa-inline-field' },
+                h('span', null, '提醒自动归档'),
+                h('input', {
+                  className: 'wxa-input', type: 'number', min: 0, max: 3650, step: 1,
+                  style: { width: '104px' }, value: settings.alertArchiveDays ?? 90,
+                  disabled: Boolean(busy) || Boolean(alertBusy),
+                  onChange: (event) => setField({ alertArchiveDays: event.target.value === '' ? '' : Number(event.target.value) }),
+                }),
+                h('span', null, '天（0=不自动归档）')
+              ),
+              h('span', { className: 'wxa-hint' }, '保存后生效：超过保留天数的提醒（含未读）会自动移入下方“归档提醒”，归档后可恢复。')
+            ),
             h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' } },
               h('label', { className: 'wxa-switch' },
                 h('input', {
@@ -2327,15 +2619,34 @@ window.__ModuleLoader__.load({
             : null,
           h(Section, {
             step: '✦',
-            title: `全部提醒（共 ${(alerts && alerts.total) || rows.length} 条${unread ? `，未读 ${unread}` : ''}）`,
-            hint: '显示全部提醒（含已读和未读），按时间倒序；每条都可单独切换“标为已读/标为未读”，也可打开原文或附件位置。未读数量会同步显示在“提醒与待办”标签和看板指标上。',
+            title: `全部提醒（共 ${activeTotal} 条${unread ? `，未读 ${unread}` : ''}）`,
+            hint: '显示当前活动提醒（含已读和未读），按时间倒序；可单条或批量归档、彻底删除，也可切换已读状态。归档提醒默认折叠在下方，点击“归档提醒（N 条）”标题后查询、恢复和清理。',
           }, [
+            h('div', { className: 'wxa-actions' },
+              h('label', { className: 'wxa-check' },
+                h('input', {
+                  type: 'checkbox', checked: allSelected, disabled: Boolean(alertBusy) || !rows.length,
+                  onChange: () => setSelectedAlertIds(allSelected ? [] : rows.map((item) => item.id)),
+                }),
+                h('span', null, allSelected ? '取消全选' : '全选')
+              ),
+              h('button', { type: 'button', className: 'wxa-btn', onClick: archiveReadAlerts, disabled: Boolean(alertBusy) || !readCount }, alertBusy === 'manage' ? '处理中…' : `归档已读${readCount ? `（${readCount}）` : ''}`),
+              h('button', { type: 'button', className: 'wxa-btn wxa-btn-danger', onClick: deleteReadAlerts, disabled: Boolean(alertBusy) || !readCount }, `删除已读${readCount ? `（${readCount}）` : ''}`),
+              h('button', { type: 'button', className: 'wxa-btn', onClick: () => archiveAlertsByIds(selectedAlertIds), disabled: Boolean(alertBusy) || !selectedCount }, `归档所选${selectedCount ? `（${selectedCount}）` : ''}`),
+              h('button', { type: 'button', className: 'wxa-btn wxa-btn-danger', onClick: () => deleteAlertsByIds(selectedAlertIds), disabled: Boolean(alertBusy) || !selectedCount }, `删除所选${selectedCount ? `（${selectedCount}）` : ''}`),
+              h('span', { className: 'wxa-hint' }, `已读 ${readCount} 条 / 已选 ${selectedCount} 条`)
+            ),
             alertsError ? h('div', { className: 'wxa-status wxa-error', role: 'alert' }, alertsError) : null,
             alertsLoading && !alerts
               ? h('div', { className: 'wxa-empty' }, '正在加载提醒…')
               : rows.length
                 ? h('div', { className: 'wxa-alert-list' },
                     rows.map((item) => h('div', { key: item.id, className: `wxa-alert-item ${item.read ? 'read' : ''}` },
+                      h('input', {
+                        type: 'checkbox', checked: selectedAlertIds.includes(item.id), disabled: Boolean(alertBusy),
+                        'aria-label': `选择提醒：${item.keyword || item.rule_name || item.id}`,
+                        onChange: () => toggleAlertSelection(item.id),
+                      }),
                       h('span', { className: 'wxa-alert-dot', 'aria-hidden': true }),
                       h('div', { className: 'wxa-task-main' },
                         h('div', { className: 'wxa-alert-top' },
@@ -2348,6 +2659,8 @@ window.__ModuleLoader__.load({
                         h('div', { className: 'wxa-task-text' }, item.snippet || ''),
                         h('div', { className: 'wxa-actions' },
                           h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => markAlertsRead([item.id], !item.read), disabled: Boolean(alertBusy) }, item.read ? '标为未读' : '标为已读'),
+                          h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => archiveAlertsByIds([item.id]), disabled: Boolean(alertBusy) }, '归档'),
+                          h('button', { type: 'button', className: 'wxa-link-btn wxa-link-danger', onClick: () => deleteAlertsByIds([item.id]), disabled: Boolean(alertBusy) }, '删除'),
                           item.archive_file ? h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => openLocation(item.archive_file) }, '打开原文位置') : null,
                           item.media_file ? h('button', { type: 'button', className: 'wxa-link-btn', onClick: () => openLocation(item.media_file) }, '打开附件位置') : null
                         )
@@ -2355,7 +2668,8 @@ window.__ModuleLoader__.load({
                     ))
                   )
                 : h('div', { className: 'wxa-empty' }, settings.alertsEnabled === false ? '关键词提醒已关闭；开启并保存规则后即可收到提醒。' : '暂无命中关键词的提醒。可在上方调整关键词并重新扫描。')
-          ])
+          ]),
+          renderAlertArchive()
         );
       };
 
@@ -2723,7 +3037,10 @@ window.__ModuleLoader__.load({
               '支持多条命名规则，每条可单独设置启用、关键词、排除词、排除发送人、适用目标、颜色和级别（普通/重要/紧急）。',
               '关键词必须完整连续出现；英文/数字按整词边界匹配；排除词优先于命中；排除发送人按显示名或 username 精确匹配。',
               '“预览命中”只读试算，不写提醒；确认后“保存并应用规则”会保存设置、重建提醒并重置已读状态。',
+              '“提醒自动归档”默认 90 天（0=关闭）：超过保留天数的提醒（含未读）会进入归档列表；恢复旧提醒后从恢复时重新计算保留期。',
+              '“全部提醒”支持全选、单条/批量归档、归档已读、删除已读和彻底删除；归档列表默认折叠，仅显示“归档提醒（N 条）”标题，点开后查询、恢复与清理。彻底删除后重新扫描规则也不会再生。',
               '“待办规则设置”可填写行动词、排除词、排除发送人，勾选排除目标，恢复默认行动词并预览；保存后立即重新计算工作看板待办，不重启采集监控。',
+              '“全部待办与跟进”默认加载 300 条，可“加载更多待办”；已完成事项可归档，归档待办默认折叠，仅显示“归档待办（N 条）”标题，点开后查询、恢复和彻底清理。',
             ],
           },
           {

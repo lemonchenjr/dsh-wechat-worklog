@@ -481,6 +481,116 @@ class AlertAndDashboardTests(unittest.TestCase):
             self.assertTrue(Path(ai_saved["files"]["docx"]).is_file())
             self.assertTrue(Path(ai_saved["files"]["pdf"]).is_file())
 
+    def test_alert_archive_restore_delete_purge_and_retention(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "archive"
+            self._fixture(out)
+            config = {
+                "outputDir": str(out), "alertsEnabled": True,
+                "alertRules": [{"id": "r1", "name": "归档测试", "keywords": ["验收", "付款", "报审"], "enabled": True}],
+            }
+            rescanned = wa.cmd_alerts_rescan({"config": config})
+            self.assertTrue(rescanned["ok"], rescanned)
+            self.assertEqual(rescanned["alerts"], 3)
+            active = wa.cmd_alerts({"config": config, "args": {"limit": 20}})
+            self.assertEqual(active["total"], 3)
+            archived = wa.cmd_alerts_archive({"config": config, "args": {"ids": [active["results"][0]["id"]]}})
+            self.assertEqual(archived["archived"], 1)
+            self.assertEqual(wa.cmd_alerts({"config": config, "args": {"limit": 20}})["total"], 2)
+            archive_list = wa.cmd_alerts({"config": config, "args": {"limit": 20, "archived_only": True}})
+            self.assertEqual(archive_list["total"], 1)
+            self.assertTrue(archive_list["results"][0]["archived"])
+            restored = wa.cmd_alerts_restore({"config": config, "args": {"ids": [archive_list["results"][0]["id"]]}})
+            self.assertEqual(restored["restored"], 1)
+            self.assertEqual(wa.cmd_alerts({"config": config, "args": {"limit": 20}})["total"], 3)
+            wa.cmd_alerts_read({"config": config})
+            all_read = wa.cmd_alerts_archive({"config": config, "args": {"mode": "read"}})
+            self.assertEqual(all_read["archived"], 3)
+            self.assertEqual(wa.cmd_alerts({"config": config, "args": {"limit": 20}})["total"], 0)
+            archived = wa.cmd_alerts({"config": config, "args": {"limit": 20, "archived_only": True}})
+            self.assertEqual(archived["total"], 3)
+            restored = wa.cmd_alerts_restore({"config": config, "args": {"ids": [archived["results"][0]["id"]]}})
+            self.assertEqual(restored["restored"], 1)
+            active_id = wa.cmd_alerts({"config": config, "args": {"limit": 20}})["results"][0]["id"]
+            deleted = wa.cmd_alerts_delete({"config": config, "args": {"ids": [active_id]}})
+            self.assertEqual(deleted["deleted"], 1)
+            self.assertEqual(wa.cmd_alerts_rescan({"config": config})["alerts"], 0)
+            archived = wa.cmd_alerts({"config": config, "args": {"limit": 20, "archived_only": True}})
+            self.assertEqual(archived["total"], 2)
+            purged = wa.cmd_alerts_archive_delete({"config": config, "args": {"mode": "all"}})
+            self.assertEqual(purged["deleted"], 2)
+            self.assertEqual(wa.cmd_alerts_rescan({"config": config})["alerts"], 0)
+
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "archive"
+            old_day = wa.date_to_str(wa.today_local() - dt.timedelta(days=120))
+            message = {
+                "local_id": 1, "shard": "message_0.db", "date": old_day, "time": "09:00",
+                "create_time": 1797810000, "sender": "张三", "sender_username": "u1", "own": False,
+                "type": "文本", "text": "请确认验收资料",
+            }
+            wa._index_messages(out, "abc@chatroom", "测试群", "group", "测试群", [message], "2026-12-21T12:00:00+08:00")
+            config = {"outputDir": str(out), "alertKeywords": ["验收"], "alertArchiveDays": 90}
+            self.assertEqual(wa.cmd_alerts_rescan({"config": config})["alerts"], 1)
+            self.assertEqual(wa.cmd_alerts({"config": config, "args": {"limit": 20}})["total"], 0)
+            archived = wa.cmd_alerts({"config": config, "args": {"limit": 20, "archived_only": True}})
+            self.assertEqual(archived["total"], 1)
+            restored = wa.cmd_alerts_restore({"config": config, "args": {"ids": [archived["results"][0]["id"]]}})
+            self.assertEqual(restored["restored"], 1)
+            self.assertEqual(wa.cmd_alerts({"config": config, "args": {"limit": 20}})["total"], 1)
+            self.assertEqual(wa.cmd_alerts({"config": config, "args": {"limit": 20}})["results"][0]["date"], old_day)
+            self.assertEqual(wa.cmd_alerts({"config": config, "args": {"limit": 20, "archived_only": True}})["total"], 0)
+
+    def test_todo_archive_restore_purge_and_pagination(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "archive"
+            self._fixture(out)
+            config = {"outputDir": str(out)}
+            board = wa.cmd_dashboard({"config": config, "args": {"days": 30}})
+            self.assertTrue(board["ok"], board)
+            self.assertGreaterEqual(board["todos_all_total"], 4)
+            self.assertEqual(board["todos_all_total"], len(board["todos"]))
+            page1 = wa.cmd_dashboard({"config": config, "args": {"days": 30, "todo_limit": 2, "todo_offset": 0}})
+            page2 = wa.cmd_dashboard({"config": config, "args": {"days": 30, "todo_limit": 2, "todo_offset": 2}})
+            self.assertEqual(len(page1["todos"]), 2)
+            self.assertEqual(len(page2["todos"]), 2)
+            self.assertEqual(page1["todos_all_total"], board["todos_all_total"])
+            self.assertEqual(
+                [item["key"] for item in page1["todos"] + page2["todos"]],
+                [item["key"] for item in board["todos"][:4]],
+            )
+            first_key = board["todos"][0]["key"]
+            wa.cmd_task_set({"config": config, "args": {"key": first_key, "done": True}})
+            archived = wa.cmd_task_archive({"config": config, "args": {"days": 30, "mode": "done"}})
+            self.assertEqual(archived["archived"], 1)
+            after = wa.cmd_dashboard({"config": config, "args": {"days": 30}})
+            self.assertNotIn(first_key, [item["key"] for item in after["todos"]])
+            archived_list = wa.cmd_task_archive_list({"config": config, "args": {}})
+            self.assertEqual(archived_list["total"], 1)
+            first_archive_id = archived_list["results"][0]["archive_id"]
+            restored = wa.cmd_task_restore({"config": config, "args": {"ids": [first_archive_id]}})
+            self.assertEqual(restored["restored"], 1)
+            self.assertIn(first_key, [item["key"] for item in wa.cmd_dashboard({"config": config, "args": {"days": 30}})["todos"]])
+
+            manual = wa.cmd_task_create({"config": config, "args": {"title": "手动归档测试"}})
+            self.assertTrue(manual["ok"], manual)
+            manual_key = manual["key"]
+            archived = wa.cmd_task_archive({"config": config, "args": {"days": 30, "keys": [manual_key]}})
+            self.assertEqual(archived["archived"], 1)
+            archive_list = wa.cmd_task_archive_list({"config": config, "args": {"query": "手动归档测试"}})
+            self.assertEqual(archive_list["total"], 1)
+            self.assertEqual(archive_list["results"][0]["source"], "manual")
+            wa.cmd_task_restore({"config": config, "args": {"ids": [archive_list["results"][0]["archive_id"]]}})
+            self.assertTrue(any(item.get("title") == "手动归档测试" for item in wa.cmd_dashboard({"config": config, "args": {"days": 30}})["todos"]))
+
+            rule_key = next(item["key"] for item in board["todos"] if item.get("source") == "rule" and item["key"] != first_key)
+            wa.cmd_task_archive({"config": config, "args": {"days": 30, "keys": [rule_key]}})
+            archived_list = wa.cmd_task_archive_list({"config": config, "args": {"limit": 100}})
+            archive_item = next(item for item in archived_list["results"] if item["key"] == rule_key)
+            purged = wa.cmd_task_archive_delete({"config": config, "args": {"ids": [archive_item["archive_id"]]}})
+            self.assertEqual(purged["deleted"], 1)
+            self.assertNotIn(rule_key, [item["key"] for item in wa.cmd_dashboard({"config": config, "args": {"days": 30}})["todos"]])
+
 
 if __name__ == "__main__":
     unittest.main()

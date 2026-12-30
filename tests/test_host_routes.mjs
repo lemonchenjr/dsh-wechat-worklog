@@ -95,12 +95,19 @@ try {
   assert.ok(routes.has("/api/wechat-archive/alerts"));
   assert.ok(routes.has("/api/wechat-archive/alerts/read"));
   assert.ok(routes.has("/api/wechat-archive/alerts/rescan"));
+  assert.ok(routes.has("/api/wechat-archive/alerts/archive"));
+  assert.ok(routes.has("/api/wechat-archive/alerts/restore"));
+  assert.ok(routes.has("/api/wechat-archive/alerts/delete"));
+  assert.ok(routes.has("/api/wechat-archive/alerts/archive/delete"));
   assert.ok(routes.has("/api/wechat-archive/todo-rules/preview"));
   assert.ok(routes.has("/api/wechat-archive/task"));
   assert.ok(routes.has("/api/wechat-archive/dashboard"));
   assert.ok(routes.has("/api/wechat-archive/task/create"));
   assert.ok(routes.has("/api/wechat-archive/task/update"));
   assert.ok(routes.has("/api/wechat-archive/task/delete"));
+  assert.ok(routes.has("/api/wechat-archive/task/archive"));
+  assert.ok(routes.has("/api/wechat-archive/task/restore"));
+  assert.ok(routes.has("/api/wechat-archive/task/archive/delete"));
   assert.ok(routes.has("/api/wechat-archive/report"));
   assert.ok(routes.has("/api/wechat-archive/digest"));
   assert.ok(routes.has("/api/wechat-archive/push"));
@@ -165,8 +172,16 @@ try {
   assert.deepEqual(saved.json.settings.todoExcludeWords, []);
   assert.equal(saved.json.settings.dingDueRemindersEnabled, true);
   assert.equal(saved.json.settings.autoBackupIntervalDays, 7);
+  assert.equal(saved.json.settings.alertArchiveDays, 90);
   assert.ok(fs.existsSync(path.join(cacheDir, "settings.json")));
   console.log("PASS settings POST");
+
+  const invalidArchiveDays = await call("/api/wechat-archive/settings", "POST", { ...baseSettings, alertArchiveDays: -1 });
+  assert.equal(invalidArchiveDays.status, 400);
+  const customArchiveDays = await call("/api/wechat-archive/settings", "POST", { ...baseSettings, alertArchiveDays: 30 });
+  assert.equal(customArchiveDays.status, 200);
+  assert.equal(customArchiveDays.json.settings.alertArchiveDays, 30);
+  console.log("PASS alert retention days persisted and validated");
 
   const clearedDates = await call("/api/wechat-archive/settings", "POST", { ...baseSettings, since: "", until: "" });
   assert.equal(clearedDates.status, 200);
@@ -287,6 +302,56 @@ try {
   assert.ok(Array.isArray(dashboard.json.todos));
   console.log("PASS alerts and dashboard routes");
 
+  const seededAlertSettings = await call("/api/wechat-archive/settings", "POST", {
+    ...baseSettings,
+    alertKeywords: ["github"],
+    alertRules: [
+      { id: "archive-r1", name: "归档规则1", keywords: ["github"], excludeKeywords: [], excludeSenders: [], targets: [], enabled: true, color: "blue", level: "normal" },
+      { id: "archive-r2", name: "归档规则2", keywords: ["github"], excludeKeywords: [], excludeSenders: [], targets: [], enabled: true, color: "green", level: "normal" },
+      { id: "archive-r3", name: "归档规则3", keywords: ["github"], excludeKeywords: [], excludeSenders: [], targets: [], enabled: true, color: "orange", level: "normal" },
+    ],
+  });
+  assert.equal(seededAlertSettings.status, 200);
+  const seededRescan = await call("/api/wechat-archive/alerts/rescan", "POST", {});
+  assert.ok(seededRescan.json.alerts >= 3, JSON.stringify(seededRescan.json));
+  const seededAlerts = await call("/api/wechat-archive/alerts", "GET", undefined, { principal: { kind: "owner" } }, "/api/wechat-archive/alerts?limit=100");
+  assert.ok(seededAlerts.json.total >= 3, JSON.stringify(seededAlerts.json));
+  const seededTotal = seededAlerts.json.total;
+  const seededFirst = seededAlerts.json.results[0];
+
+  const archivedAlert = await call("/api/wechat-archive/alerts/archive", "POST", { ids: [seededFirst.id] });
+  assert.equal(archivedAlert.json.archived, 1, JSON.stringify(archivedAlert.json));
+  const archivedAlerts = await call("/api/wechat-archive/alerts", "GET", undefined, { principal: { kind: "owner" } }, "/api/wechat-archive/alerts?limit=100&archived_only=1");
+  assert.equal(archivedAlerts.json.total, 1, JSON.stringify(archivedAlerts.json));
+  const archivedFirst = archivedAlerts.json.results[0];
+  assert.equal(archivedFirst.message_key, seededFirst.message_key);
+  const restoredAlert = await call("/api/wechat-archive/alerts/restore", "POST", { ids: [archivedFirst.id] });
+  assert.equal(restoredAlert.json.restored, 1, JSON.stringify(restoredAlert.json));
+  const afterRestoreAlerts = await call("/api/wechat-archive/alerts", "GET", undefined, { principal: { kind: "owner" } }, "/api/wechat-archive/alerts?limit=100");
+  assert.equal(afterRestoreAlerts.json.total, seededTotal, "restored alert returns to active alerts");
+
+  const deleteTarget = afterRestoreAlerts.json.results[0];
+  const deletedAlert = await call("/api/wechat-archive/alerts/delete", "POST", { ids: [deleteTarget.id] });
+  assert.equal(deletedAlert.json.deleted, 1, JSON.stringify(deletedAlert.json));
+  const afterDeleteAlerts = await call("/api/wechat-archive/alerts", "GET", undefined, { principal: { kind: "owner" } }, "/api/wechat-archive/alerts?limit=100");
+  assert.equal(afterDeleteAlerts.json.total, seededTotal - 1);
+  const deleteRescan = await call("/api/wechat-archive/alerts/rescan", "POST", {});
+  assert.ok(deleteRescan.json.alerts < seededRescan.json.alerts, "permanently deleted alert is not regenerated");
+  const afterDeleteRescanAlerts = await call("/api/wechat-archive/alerts", "GET", undefined, { principal: { kind: "owner" } }, "/api/wechat-archive/alerts?limit=100");
+
+  const archiveAgainTarget = afterDeleteRescanAlerts.json.results[0];
+  const archiveAgain = await call("/api/wechat-archive/alerts/archive", "POST", { ids: [archiveAgainTarget.id] });
+  assert.equal(archiveAgain.json.archived, 1, JSON.stringify(archiveAgain.json));
+  const archiveAgainList = await call("/api/wechat-archive/alerts", "GET", undefined, { principal: { kind: "owner" } }, "/api/wechat-archive/alerts?limit=100&archived_only=1");
+  const purgeAlertId = archiveAgainList.json.results[0].id;
+  const purgedAlert = await call("/api/wechat-archive/alerts/archive/delete", "POST", { ids: [purgeAlertId] });
+  assert.equal(purgedAlert.json.deleted, 1, JSON.stringify(purgedAlert.json));
+  const emptyAlertArchive = await call("/api/wechat-archive/alerts", "GET", undefined, { principal: { kind: "owner" } }, "/api/wechat-archive/alerts?limit=100&archived_only=1");
+  assert.equal(emptyAlertArchive.json.total, 0);
+  const purgeRescan = await call("/api/wechat-archive/alerts/rescan", "POST", {});
+  assert.ok(purgeRescan.json.alerts < seededRescan.json.alerts, "purged archived alert is not regenerated");
+  console.log("PASS alert archive, restore, delete, purge and archived list routes");
+
   const todoPreview = await call("/api/wechat-archive/todo-rules/preview", "POST", {
     enabled: true, actionWords: ["验收", "复核"], excludeWords: [],
     excludeSenders: [], excludeTargets: [], days: 30,
@@ -330,6 +395,48 @@ try {
   assert.equal(manualTask.title, "跟进验收资料（修订）");
   assert.equal(manualTask.source, "manual");
   console.log("PASS editable manual tasks");
+
+  const secondTask = await call("/api/wechat-archive/task/create", "POST", {
+    title: "分页验证待办二", owner: "赵六", priority: "normal",
+  });
+  assert.equal(secondTask.json.ok, true, JSON.stringify(secondTask.json));
+  const firstPage = await call("/api/wechat-archive/dashboard", "GET", undefined, { principal: { kind: "owner" } }, "/api/wechat-archive/dashboard?days=30&todo_limit=1&todo_offset=0");
+  assert.equal(firstPage.json.todos.length, 1, JSON.stringify(firstPage.json.todos));
+  assert.ok(firstPage.json.todos_all_total >= 2);
+  assert.equal(firstPage.json.todos_limit, 1);
+  assert.equal(firstPage.json.todos_offset, 0);
+  const secondPage = await call("/api/wechat-archive/dashboard", "GET", undefined, { principal: { kind: "owner" } }, "/api/wechat-archive/dashboard?days=30&todo_limit=1&todo_offset=1");
+  assert.equal(secondPage.json.todos.length, 1, JSON.stringify(secondPage.json.todos));
+  assert.notEqual(firstPage.json.todos[0].key, secondPage.json.todos[0].key);
+  console.log("PASS dashboard todo pagination parameters");
+
+  const archivedManualTask = await call("/api/wechat-archive/task/archive", "POST", { keys: [createdTask.json.key], days: 30 });
+  assert.equal(archivedManualTask.json.archived, 1, JSON.stringify(archivedManualTask.json));
+  const archiveQuery = await call(
+    "/api/wechat-archive/task/archive", "GET", undefined, { principal: { kind: "owner" } },
+    `/api/wechat-archive/task/archive?limit=100&query=${encodeURIComponent("验收")}`,
+  );
+  assert.ok(archiveQuery.json.total >= 1, JSON.stringify(archiveQuery.json));
+  const archivedTaskRow = archiveQuery.json.results.find((item) => item.key === createdTask.json.key);
+  assert.ok(archivedTaskRow, "archived manual task is searchable");
+  const afterArchiveDashboard = await call("/api/wechat-archive/dashboard", "GET", undefined, { principal: { kind: "owner" } }, "/api/wechat-archive/dashboard?days=30");
+  assert.ok(!afterArchiveDashboard.json.todos.some((item) => item.key === createdTask.json.key), "archived task is hidden from dashboard");
+  const restoredTask = await call("/api/wechat-archive/task/restore", "POST", { ids: [archivedTaskRow.archive_id] });
+  assert.equal(restoredTask.json.restored, 1, JSON.stringify(restoredTask.json));
+  const afterRestoreDashboard = await call("/api/wechat-archive/dashboard", "GET", undefined, { principal: { kind: "owner" } }, "/api/wechat-archive/dashboard?days=30");
+  const restoredManualTask = afterRestoreDashboard.json.todos.find((item) => item.title === "跟进验收资料（修订）");
+  assert.ok(restoredManualTask, "restored manual task returns to dashboard");
+  assert.equal(restoredManualTask.source, "manual");
+  const archiveManualAgain = await call("/api/wechat-archive/task/archive", "POST", { keys: [restoredManualTask.key], days: 30 });
+  assert.equal(archiveManualAgain.json.archived, 1, JSON.stringify(archiveManualAgain.json));
+  const archiveManualAgainList = await call("/api/wechat-archive/task/archive", "GET", undefined, { principal: { kind: "owner" } }, "/api/wechat-archive/task/archive?limit=100");
+  const purgeTaskRow = archiveManualAgainList.json.results.find((item) => item.key === restoredManualTask.key);
+  assert.ok(purgeTaskRow, "re-archived task appears in archive list");
+  const purgedTask = await call("/api/wechat-archive/task/archive/delete", "POST", { ids: [purgeTaskRow.archive_id] });
+  assert.equal(purgedTask.json.deleted, 1, JSON.stringify(purgedTask.json));
+  const afterPurgeDashboard = await call("/api/wechat-archive/dashboard", "GET", undefined, { principal: { kind: "owner" } }, "/api/wechat-archive/dashboard?days=30");
+  assert.ok(!afterPurgeDashboard.json.todos.some((item) => item.title === "跟进验收资料（修订）"), "purged archived task stays gone");
+  console.log("PASS todo archive, query, restore and purge routes");
 
   const report = await call("/api/wechat-archive/report", "POST", { kind: "daily", date: "2026-12-21" });
   assert.equal(report.json.ok, true, JSON.stringify(report.json));

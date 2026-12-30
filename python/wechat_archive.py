@@ -119,6 +119,14 @@ def _keyword_list(value: Any, default: tuple[str, ...] | list[str] = ()) -> list
     return out
 
 
+def _bounded_int(value: Any, default: int, low: int, high: int) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return default
+    return max(low, min(high, number))
+
+
 ALERT_COLORS = ("blue", "green", "orange", "red", "purple")
 ALERT_LEVELS = ("normal", "important", "urgent")
 
@@ -186,6 +194,7 @@ def _config(payload: dict) -> dict:
         "alertExcludeKeywords": legacy_excludes,
         "alertExcludeSenders": legacy_senders,
         "alertRules": _normalize_alert_rules(cfg, legacy_enabled, legacy_keywords, legacy_excludes, legacy_senders),
+        "alertArchiveDays": _bounded_int(cfg.get("alertArchiveDays", 90), 90, 0, 3650),
         "todoRulesEnabled": cfg.get("todoRulesEnabled", True) is not False,
         "todoActionWords": _keyword_list(cfg.get("todoActionWords"), list(TODO_ACTION_WORDS)),
         "todoExcludeWords": _keyword_list(cfg.get("todoExcludeWords"), []),
@@ -691,6 +700,7 @@ def _open_index(output_dir: Path) -> sqlite3.Connection:
           snippet TEXT,
           created_at TEXT,
           read INTEGER NOT NULL DEFAULT 0,
+          restored_at TEXT NOT NULL DEFAULT '',
           UNIQUE(message_key, rule_id)
         )
         """
@@ -710,6 +720,69 @@ def _open_index(output_dir: Path) -> sqlite3.Connection:
             pass
         conn.execute("DROP TABLE alerts_legacy_v1")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_alerts_read ON alerts(read, date, time)")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS alert_archive (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          message_key TEXT NOT NULL,
+          rule_id TEXT NOT NULL DEFAULT 'default',
+          rule_name TEXT DEFAULT '',
+          rule_color TEXT DEFAULT 'blue',
+          rule_level TEXT DEFAULT 'normal',
+          chat_username TEXT,
+          chat_name TEXT,
+          date TEXT,
+          time TEXT,
+          sender TEXT,
+          keyword TEXT,
+          snippet TEXT,
+          created_at TEXT,
+          read INTEGER NOT NULL DEFAULT 0,
+          archived_at TEXT NOT NULL DEFAULT '',
+          UNIQUE(message_key, rule_id)
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS alert_suppressed (
+          message_key TEXT NOT NULL,
+          rule_id TEXT NOT NULL DEFAULT 'default',
+          created_at TEXT,
+          PRIMARY KEY(message_key, rule_id)
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS todo_archive (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          key TEXT NOT NULL UNIQUE,
+          source TEXT NOT NULL DEFAULT 'rule',
+          title TEXT NOT NULL DEFAULT '',
+          owner TEXT NOT NULL DEFAULT '',
+          chat_name TEXT NOT NULL DEFAULT '',
+          sender TEXT NOT NULL DEFAULT '',
+          date TEXT NOT NULL DEFAULT '',
+          time TEXT NOT NULL DEFAULT '',
+          done INTEGER NOT NULL DEFAULT 0,
+          priority TEXT NOT NULL DEFAULT 'normal',
+          deadline_date TEXT NOT NULL DEFAULT '',
+          archived_at TEXT NOT NULL DEFAULT '',
+          snapshot_json TEXT NOT NULL DEFAULT '{}'
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS todo_suppressed (
+          key TEXT PRIMARY KEY,
+          created_at TEXT NOT NULL DEFAULT ''
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_alert_archive_date ON alert_archive(date, time)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_todo_archive_archived_at ON todo_archive(archived_at)")
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS task_state (
@@ -762,6 +835,7 @@ def _open_index(output_dir: Path) -> sqlite3.Connection:
         """
     )
     for table_name, columns in (
+        ("alerts", (("restored_at", "TEXT NOT NULL DEFAULT ''"),)),
         ("task_overrides", (("deadline_time", "TEXT DEFAULT ''"), ("pinned", "INTEGER DEFAULT 0"), ("remind_after", "TEXT DEFAULT ''"), ("mute_reminders", "INTEGER DEFAULT 0"))),
         ("custom_tasks", (("deadline_time", "TEXT DEFAULT ''"), ("pinned", "INTEGER DEFAULT 0"), ("remind_after", "TEXT DEFAULT ''"), ("mute_reminders", "INTEGER DEFAULT 0"))),
     ):
@@ -1305,6 +1379,91 @@ def _rule_targets_chat(rule: dict, chat_username: str, chat_name: str) -> bool:
     return False
 
 
+ALERT_ARCHIVE_COLUMNS = (
+    "message_key", "rule_id", "rule_name", "rule_color", "rule_level",
+    "chat_username", "chat_name", "date", "time", "sender", "keyword",
+    "snippet", "created_at", "read", "archived_at",
+)
+
+
+def _archive_alert_row(conn: sqlite3.Connection, row: sqlite3.Row, archived_at: str) -> None:
+    conn.execute(
+        """
+        INSERT INTO alert_archive(message_key, rule_id, rule_name, rule_color, rule_level,
+          chat_username, chat_name, date, time, sender, keyword, snippet, created_at, read, archived_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(message_key, rule_id) DO UPDATE SET
+          rule_name=excluded.rule_name, rule_color=excluded.rule_color,
+          rule_level=excluded.rule_level, chat_username=excluded.chat_username,
+          chat_name=excluded.chat_name, date=excluded.date, time=excluded.time,
+          sender=excluded.sender, keyword=excluded.keyword, snippet=excluded.snippet,
+          created_at=excluded.created_at, read=excluded.read, archived_at=excluded.archived_at
+        """,
+        tuple(row[column] for column in ALERT_ARCHIVE_COLUMNS[:-1]) + (archived_at,),
+    )
+
+
+def _auto_archive_alerts(conn: sqlite3.Connection, config: dict) -> int:
+    days = _bounded_int(config.get("alertArchiveDays", 90), 90, 0, 3650)
+    if days <= 0:
+        return 0
+    cutoff = date_to_str(today_local() - dt.timedelta(days=days))
+    rows = conn.execute(
+        "SELECT * FROM alerts WHERE date IS NOT NULL AND date<>'' AND date<? "
+        "AND (COALESCE(restored_at, '')='' OR substr(restored_at, 1, 10)<?)",
+        (cutoff, cutoff),
+    ).fetchall()
+    if not rows:
+        return 0
+    archived_at = now_iso()
+    for row in rows:
+        _archive_alert_row(conn, row, archived_at)
+        conn.execute("DELETE FROM alerts WHERE id=?", (row["id"],))
+    conn.commit()
+    return len(rows)
+
+
+def _alert_was_archived_or_suppressed(conn: sqlite3.Connection, message_key: str, rule_id: str) -> bool:
+    return bool(conn.execute(
+        """
+        SELECT 1 FROM alert_archive WHERE message_key=? AND rule_id=?
+        UNION ALL
+        SELECT 1 FROM alert_suppressed WHERE message_key=? AND rule_id=?
+        LIMIT 1
+        """,
+        (message_key, rule_id, message_key, rule_id),
+    ).fetchone())
+
+
+def _archive_todo_item(conn: sqlite3.Connection, item: dict, archived_at: str) -> None:
+    conn.execute(
+        """
+        INSERT INTO todo_archive(key, source, title, owner, chat_name, sender, date, time,
+          done, priority, deadline_date, archived_at, snapshot_json)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(key) DO UPDATE SET
+          source=excluded.source, title=excluded.title, owner=excluded.owner,
+          chat_name=excluded.chat_name, sender=excluded.sender, date=excluded.date,
+          time=excluded.time, done=excluded.done, priority=excluded.priority,
+          deadline_date=excluded.deadline_date, archived_at=excluded.archived_at,
+          snapshot_json=excluded.snapshot_json
+        """,
+        (
+            str(item.get("key") or ""), str(item.get("source") or "rule"),
+            str(item.get("title") or item.get("snippet") or ""), str(item.get("owner") or ""),
+            str(item.get("chat") or ""), str(item.get("sender") or ""),
+            str(item.get("date") or ""), str(item.get("time") or ""),
+            1 if item.get("done") else 0, _normalize_priority(item.get("priority")),
+            str(item.get("deadline_date") or ""), archived_at,
+            json.dumps(item, ensure_ascii=False),
+        ),
+    )
+    if item.get("source") == "manual":
+        custom_id = _custom_task_id(str(item.get("key") or ""))
+        if custom_id is not None:
+            conn.execute("DELETE FROM custom_tasks WHERE id=?", (custom_id,))
+
+
 def _evaluate_alerts(output_dir: Path, chat_username: str, chat_name: str, messages: list[dict], config: dict, run_ts: str) -> dict:
     all_rules = _alert_rules_from_config(config)
     rules = [rule for rule in all_rules if rule.get("enabled", True) and _rule_targets_chat(rule, chat_username, chat_name)]
@@ -1326,12 +1485,14 @@ def _evaluate_alerts(output_dir: Path, chat_username: str, chat_name: str, messa
             shard = str(message.get("shard") or "")
             key = f"{chat_username}:{shard}:{local_id}"
             for rule in rules:
+                rule_id = str(rule.get("id") or "default")
+                if _alert_was_archived_or_suppressed(conn, key, rule_id):
+                    continue
                 if _sender_is_excluded(message.get("sender"), message.get("sender_username"), rule.get("exclude_senders") or []):
                     continue
                 matched = _match_alert_keywords(body, rule.get("keywords") or [], rule.get("exclude_keywords") or [])
                 if not matched:
                     continue
-                rule_id = str(rule.get("id") or "default")
                 existed = conn.execute("SELECT 1 FROM alerts WHERE message_key=? AND rule_id=?", (key, rule_id)).fetchone()
                 conn.execute(
                     """
@@ -1380,6 +1541,8 @@ def _rescan_alerts(output_dir: Path, config: dict) -> dict:
             if not body:
                 continue
             for rule_index, rule in enumerate(rules):
+                if _alert_was_archived_or_suppressed(conn, str(row["key"]), str(rule.get("id") or "default")):
+                    continue
                 if not _rule_targets_chat(rule, str(row["chat_username"] or ""), str(row["chat_name"] or "")):
                     continue
                 if _sender_is_excluded(row["sender"], row["sender_username"], rule.get("exclude_senders") or []):
@@ -2048,12 +2211,16 @@ def cmd_alerts(payload: dict) -> dict:
         return _fail("invalid_args", "limit 和 offset 必须是整数")
     raw_unread = args.get("unread_only", False)
     unread_only = raw_unread in (True, 1, "1", "true", "True")
+    raw_archived = args.get("archived_only", False)
+    archived_only = raw_archived in (True, 1, "1", "true", "True")
     query = str(args.get("query") or "").strip()
     try:
         conn = _open_index(output_dir)
     except Exception as exc:
         return _fail("index_unavailable", f"无法打开提醒索引：{type(exc).__name__}")
     try:
+        _auto_archive_alerts(conn, config)
+        alerts_table = "alert_archive" if archived_only else "alerts"
         where = ["1=1"]
         params: list[Any] = []
         if unread_only:
@@ -2067,24 +2234,24 @@ def cmd_alerts(payload: dict) -> dict:
             where.append("(a.snippet LIKE ? OR a.keyword LIKE ? OR a.sender LIKE ? OR a.chat_name LIKE ?)")
             params.extend([like, like, like, like])
         where_sql = " AND ".join(where)
-        total = conn.execute(f"SELECT COUNT(*) FROM alerts a WHERE {where_sql}", params).fetchone()[0]
+        total = conn.execute(f"SELECT COUNT(*) FROM {alerts_table} a WHERE {where_sql}", params).fetchone()[0]
         rows = conn.execute(
             f"""
             SELECT a.*, m.archive_file, m.media_file, m.chat_type, m.type AS message_type
-            FROM alerts a LEFT JOIN messages m ON m.key = a.message_key
+            FROM {alerts_table} a LEFT JOIN messages m ON m.key = a.message_key
             WHERE {where_sql}
             ORDER BY a.date DESC, a.time DESC, a.id DESC
             LIMIT ? OFFSET ?
             """,
             (*params, limit, offset),
         ).fetchall()
-        unread = conn.execute("SELECT COUNT(*) FROM alerts WHERE read=0").fetchone()[0]
+        unread = conn.execute(f"SELECT COUNT(*) FROM {alerts_table} WHERE read=0").fetchone()[0]
         rule_stats = []
         try:
             for stat in conn.execute(
                 "SELECT rule_id, rule_name, rule_color, rule_level, COUNT(*) AS total, "
                 "SUM(CASE WHEN read=0 THEN 1 ELSE 0 END) AS unread, MAX(date) AS last_date "
-                "FROM alerts GROUP BY rule_id, rule_name, rule_color, rule_level ORDER BY total DESC"
+                f"FROM {alerts_table} GROUP BY rule_id, rule_name, rule_color, rule_level ORDER BY total DESC"
             ).fetchall():
                 rule_stats.append({
                     "rule_id": stat["rule_id"], "name": stat["rule_name"], "color": stat["rule_color"],
@@ -2113,11 +2280,13 @@ def cmd_alerts(payload: dict) -> dict:
                 "archive_file": str(output_dir / row["archive_file"]) if row["archive_file"] else "",
                 "media_file": str(output_dir / row["media_file"]) if row["media_file"] else "",
                 "message_type": row["message_type"] or "",
+                "archived": archived_only,
+                "archived_at": row["archived_at"] if archived_only else "",
             })
     finally:
         conn.close()
     return _ok(
-        total=total, unread=unread, results=results, limit=limit, offset=offset,
+        total=total, unread=unread, results=results, limit=limit, offset=offset, archived_only=archived_only,
         enabled=any(rule.get("enabled", True) for rule in config.get("alertRules") or []),
         rules=config.get("alertRules") or [],
         rule_stats=rule_stats,
@@ -2167,6 +2336,139 @@ def cmd_alerts_rescan(payload: dict) -> dict:
     except Exception as exc:
         return _fail("alerts_rescan_failed", f"{type(exc).__name__}: {str(exc)[:200]}")
     return _ok(**info)
+
+
+def _parse_int_ids(value: Any, cap: int = 5000) -> list[int]:
+    if not isinstance(value, list):
+        return []
+    out: list[int] = []
+    for item in value[:cap]:
+        try:
+            out.append(int(item))
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def _alert_rows_for_action(conn: sqlite3.Connection, table: str, args: dict, allow_all: bool = True) -> list[sqlite3.Row]:
+    ids = _parse_int_ids(args.get("ids"))
+    if ids:
+        placeholders = ",".join("?" for _ in ids)
+        return conn.execute(f"SELECT * FROM {table} WHERE id IN ({placeholders})", ids).fetchall()
+    mode = str(args.get("mode") or "").strip().lower()
+    if mode == "read":
+        return conn.execute(f"SELECT * FROM {table} WHERE read=1").fetchall()
+    if allow_all and mode == "all":
+        return conn.execute(f"SELECT * FROM {table}").fetchall()
+    return []
+
+
+def cmd_alerts_archive(payload: dict) -> dict:
+    args = _args(payload)
+    config = _config(payload)
+    output_dir: Path = config["outputDir"]
+    try:
+        conn = _open_index(output_dir)
+    except Exception as exc:
+        return _fail("index_unavailable", f"无法打开提醒索引：{type(exc).__name__}")
+    try:
+        rows = _alert_rows_for_action(conn, "alerts", args)
+        archived_at = now_iso()
+        for row in rows:
+            _archive_alert_row(conn, row, archived_at)
+            conn.execute("DELETE FROM alerts WHERE id=?", (row["id"],))
+        conn.commit()
+    finally:
+        conn.close()
+    return _ok(archived=len(rows))
+
+
+def cmd_alerts_restore(payload: dict) -> dict:
+    args = _args(payload)
+    config = _config(payload)
+    output_dir: Path = config["outputDir"]
+    ids = _parse_int_ids(args.get("ids"))
+    if not ids:
+        return _fail("invalid_args", "请选择要恢复的归档提醒")
+    try:
+        conn = _open_index(output_dir)
+    except Exception as exc:
+        return _fail("index_unavailable", f"无法打开提醒索引：{type(exc).__name__}")
+    try:
+        placeholders = ",".join("?" for _ in ids)
+        rows = conn.execute(f"SELECT * FROM alert_archive WHERE id IN ({placeholders})", ids).fetchall()
+        restored_at = now_iso()
+        for row in rows:
+            conn.execute(
+                """
+                INSERT INTO alerts(message_key, rule_id, rule_name, rule_color, rule_level,
+                  chat_username, chat_name, date, time, sender, keyword, snippet, created_at, read)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(message_key, rule_id) DO UPDATE SET
+                  rule_name=excluded.rule_name, rule_color=excluded.rule_color,
+                  rule_level=excluded.rule_level, chat_username=excluded.chat_username,
+                  chat_name=excluded.chat_name, date=excluded.date, time=excluded.time,
+                  sender=excluded.sender, keyword=excluded.keyword, snippet=excluded.snippet,
+                  created_at=excluded.created_at, read=excluded.read
+                """,
+                tuple(row[column] for column in ALERT_ARCHIVE_COLUMNS[:-2]) + (row["read"],),
+            )
+            conn.execute(
+                "UPDATE alerts SET restored_at=? WHERE message_key=? AND rule_id=?",
+                (restored_at, row["message_key"], row["rule_id"]),
+            )
+            conn.execute("DELETE FROM alert_archive WHERE id=?", (row["id"],))
+            conn.execute("DELETE FROM alert_suppressed WHERE message_key=? AND rule_id=?", (row["message_key"], row["rule_id"]))
+        conn.commit()
+    finally:
+        conn.close()
+    return _ok(restored=len(rows))
+
+
+def cmd_alerts_delete(payload: dict) -> dict:
+    args = _args(payload)
+    config = _config(payload)
+    output_dir: Path = config["outputDir"]
+    try:
+        conn = _open_index(output_dir)
+    except Exception as exc:
+        return _fail("index_unavailable", f"无法打开提醒索引：{type(exc).__name__}")
+    try:
+        rows = _alert_rows_for_action(conn, "alerts", args)
+        created_at = now_iso()
+        for row in rows:
+            conn.execute(
+                "INSERT OR REPLACE INTO alert_suppressed(message_key, rule_id, created_at) VALUES (?,?,?)",
+                (row["message_key"], row["rule_id"], created_at),
+            )
+            conn.execute("DELETE FROM alerts WHERE id=?", (row["id"],))
+        conn.commit()
+    finally:
+        conn.close()
+    return _ok(deleted=len(rows))
+
+
+def cmd_alerts_archive_delete(payload: dict) -> dict:
+    args = _args(payload)
+    config = _config(payload)
+    output_dir: Path = config["outputDir"]
+    try:
+        conn = _open_index(output_dir)
+    except Exception as exc:
+        return _fail("index_unavailable", f"无法打开提醒索引：{type(exc).__name__}")
+    try:
+        rows = _alert_rows_for_action(conn, "alert_archive", args, allow_all=True)
+        created_at = now_iso()
+        for row in rows:
+            conn.execute(
+                "INSERT OR REPLACE INTO alert_suppressed(message_key, rule_id, created_at) VALUES (?,?,?)",
+                (row["message_key"], row["rule_id"], created_at),
+            )
+            conn.execute("DELETE FROM alert_archive WHERE id=?", (row["id"],))
+        conn.commit()
+    finally:
+        conn.close()
+    return _ok(deleted=len(rows))
 
 
 _TASK_PRIORITIES = ("high", "normal", "low")
@@ -2413,6 +2715,153 @@ def cmd_task_delete(payload: dict) -> dict:
     return _ok(key=key, deleted=True)
 
 
+def cmd_task_archive(payload: dict) -> dict:
+    args = _args(payload)
+    config = _config(payload)
+    output_dir: Path = config["outputDir"]
+    days = _bounded_int(args.get("days", 30), 30, 0, 3650)
+    mode = str(args.get("mode") or "").strip().lower()
+    keys = {str(item) for item in args.get("keys", []) if str(item).strip()} if isinstance(args.get("keys"), list) else set()
+    if not keys and mode != "done":
+        return _fail("invalid_args", "请选择要归档的待办，或使用归档已完成")
+    board = cmd_dashboard({
+        "config": payload.get("config", {}),
+        "args": {"days": days, "todo_limit": 100000},
+    })
+    if board.get("ok") is False:
+        return board
+    items = list(board.get("todos") or [])
+    if keys:
+        targets = [item for item in items if str(item.get("key") or "") in keys]
+    else:
+        targets = [item for item in items if item.get("done") and not item.get("hidden")]
+    conn = _open_index(output_dir)
+    try:
+        archived_at = now_iso()
+        for item in targets:
+            _archive_todo_item(conn, item, archived_at)
+        conn.commit()
+    finally:
+        conn.close()
+    return _ok(archived=len(targets), keys=[item.get("key") for item in targets])
+
+
+def cmd_task_archive_list(payload: dict) -> dict:
+    args = _args(payload)
+    config = _config(payload)
+    output_dir: Path = config["outputDir"]
+    query = str(args.get("query") or "").strip()
+    limit = _bounded_int(args.get("limit", 1000), 1000, 1, 5000)
+    offset = _bounded_int(args.get("offset", 0), 0, 0, 100000000)
+    conn = _open_index(output_dir)
+    try:
+        where = ["1=1"]
+        params: list[Any] = []
+        if query:
+            like = f"%{query}%"
+            where.append("(title LIKE ? OR owner LIKE ? OR chat_name LIKE ? OR sender LIKE ? OR date LIKE ?)")
+            params.extend([like, like, like, like, like])
+        where_sql = " AND ".join(where)
+        total = conn.execute(f"SELECT COUNT(*) FROM todo_archive WHERE {where_sql}", params).fetchone()[0]
+        rows = conn.execute(
+            f"SELECT * FROM todo_archive WHERE {where_sql} ORDER BY archived_at DESC, id DESC LIMIT ? OFFSET ?",
+            (*params, limit, offset),
+        ).fetchall()
+        results: list[dict] = []
+        for row in rows:
+            try:
+                item = json.loads(row["snapshot_json"] or "{}")
+            except (TypeError, ValueError, json.JSONDecodeError):
+                item = {}
+            if not isinstance(item, dict):
+                item = {}
+            item.update({
+                "archive_id": row["id"], "key": row["key"], "source": row["source"],
+                "title": row["title"], "owner": row["owner"], "chat": row["chat_name"],
+                "sender": row["sender"], "date": row["date"], "time": row["time"],
+                "done": bool(row["done"]), "priority": row["priority"],
+                "deadline_date": row["deadline_date"], "archived_at": row["archived_at"],
+            })
+            results.append(item)
+    finally:
+        conn.close()
+    return _ok(total=total, results=results, limit=limit, offset=offset)
+
+
+def cmd_task_restore(payload: dict) -> dict:
+    args = _args(payload)
+    config = _config(payload)
+    output_dir: Path = config["outputDir"]
+    ids = _parse_int_ids(args.get("ids"))
+    if not ids:
+        return _fail("invalid_args", "请选择要恢复的归档待办")
+    conn = _open_index(output_dir)
+    try:
+        placeholders = ",".join("?" for _ in ids)
+        rows = conn.execute(f"SELECT * FROM todo_archive WHERE id IN ({placeholders})", ids).fetchall()
+        restored = 0
+        for row in rows:
+            if row["source"] == "manual":
+                try:
+                    item = json.loads(row["snapshot_json"] or "{}")
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    item = {}
+                if not isinstance(item, dict):
+                    item = {}
+                now = now_iso()
+                conn.execute(
+                    """
+                    INSERT INTO custom_tasks(title, owner, deadline_date, priority, note, done,
+                      created_at, updated_at, done_at, deadline_time, pinned, remind_after, mute_reminders)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    """,
+                    (
+                        str(item.get("title") or row["title"] or "已恢复待办"),
+                        str(item.get("owner") or ""), str(item.get("deadline_date") or ""),
+                        _normalize_priority(item.get("priority")), str(item.get("note") or ""),
+                        1 if item.get("done") else 0, str(item.get("date") or now), now, "",
+                        str(item.get("deadline_time") or ""), 1 if item.get("pinned") else 0,
+                        str(item.get("remind_after") or ""), 1 if item.get("mute_reminders") else 0,
+                    ),
+                )
+            conn.execute("DELETE FROM todo_archive WHERE id=?", (row["id"],))
+            conn.execute("DELETE FROM todo_suppressed WHERE key=?", (row["key"],))
+            restored += 1
+        conn.commit()
+    finally:
+        conn.close()
+    return _ok(restored=restored)
+
+
+def cmd_task_archive_delete(payload: dict) -> dict:
+    args = _args(payload)
+    config = _config(payload)
+    output_dir: Path = config["outputDir"]
+    ids = _parse_int_ids(args.get("ids"))
+    mode = str(args.get("mode") or "").strip().lower()
+    if not ids and mode != "all":
+        return _fail("invalid_args", "请选择要清理的归档待办")
+    conn = _open_index(output_dir)
+    try:
+        if ids:
+            placeholders = ",".join("?" for _ in ids)
+            rows = conn.execute(f"SELECT * FROM todo_archive WHERE id IN ({placeholders})", ids).fetchall()
+        else:
+            rows = conn.execute("SELECT * FROM todo_archive").fetchall()
+        created_at = now_iso()
+        for row in rows:
+            if row["source"] == "rule":
+                conn.execute(
+                    "INSERT OR REPLACE INTO todo_suppressed(key, created_at) VALUES (?,?)",
+                    (row["key"], created_at),
+                )
+            conn.execute("DELETE FROM todo_archive WHERE id=?", (row["id"],))
+        conn.commit()
+    finally:
+        conn.close()
+    return _ok(deleted=len(rows))
+
+
 def cmd_dashboard(payload: dict) -> dict:
     from collections import Counter
 
@@ -2424,6 +2873,8 @@ def cmd_dashboard(payload: dict) -> dict:
     except (TypeError, ValueError):
         return _fail("invalid_args", "days 必须是整数")
     days = max(0, min(days, 3650))
+    todo_limit = _bounded_int(args.get("todo_limit", 300), 300, 1, 100000)
+    todo_offset = _bounded_int(args.get("todo_offset", 0), 0, 0, 10000000)
     target_filter = str(args.get("target") or "").strip().casefold()
     today = today_local()
     since_day = today - dt.timedelta(days=days - 1) if days > 0 else None
@@ -2432,6 +2883,7 @@ def cmd_dashboard(payload: dict) -> dict:
     except Exception as exc:
         return _fail("index_unavailable", f"无法打开索引：{type(exc).__name__}")
     try:
+        _auto_archive_alerts(conn, config)
         sql = "SELECT * FROM messages WHERE date<=?"
         params: list[Any] = [date_to_str(today)]
         if since_day is not None:
@@ -2450,6 +2902,12 @@ def cmd_dashboard(payload: dict) -> dict:
         custom_task_rows = conn.execute(
             "SELECT * FROM custom_tasks ORDER BY done ASC, updated_at DESC, id DESC"
         ).fetchall()
+        archived_rule_keys = {
+            str(row["key"])
+            for row in conn.execute(
+                "SELECT key FROM todo_archive WHERE source='rule' UNION SELECT key FROM todo_suppressed"
+            ).fetchall()
+        }
         alert_where = ["read=0", "date<=?"]
         alert_params: list[Any] = [date_to_str(today)]
         if since_day is not None:
@@ -2533,6 +2991,8 @@ def cmd_dashboard(payload: dict) -> dict:
         if not is_todo:
             continue
         key = str(row["key"])
+        if key in archived_rule_keys:
+            continue
         override = task_overrides.get(key)
         done = bool(task_state.get(key, False))
         snippet = _shorten_summary(body, 200)
@@ -2637,12 +3097,17 @@ def cmd_dashboard(payload: dict) -> dict:
         "days": days, "since": date_to_str(since_day) if since_day else "", "until": date_to_str(today),
         "label": f"最近 {days} 天" if days > 0 else "全部归档",
     }
+    todos_all_total = len(todos)
+    todos_page = todos[todo_offset:todo_offset + todo_limit]
     return _ok(
         summary=summary,
         targets=[{k: v for k, v in item.items() if k != "folder"} for item in target_list],
         monthly=month_list,
-        todos=todos[:300],
+        todos=todos_page,
         todos_total=todos_total,
+        todos_all_total=todos_all_total,
+        todos_offset=todo_offset,
+        todos_limit=todo_limit,
         owners=owners[:20],
         range=range_info,
         generated_at=now_iso(),
@@ -2661,7 +3126,7 @@ def cmd_due_reminders(payload: dict) -> dict:
             return _fail("invalid_args", "now 必须是 YYYY-MM-DDTHH:MM")
     else:
         now = dt.datetime.now(TZ).replace(tzinfo=None)
-    board = cmd_dashboard({"config": payload.get("config", {}), "args": {"days": 0}})
+    board = cmd_dashboard({"config": payload.get("config", {}), "args": {"days": 0, "todo_limit": 100000}})
     if board.get("ok") is False:
         return board
     conn = _open_index(output_dir)
@@ -4312,6 +4777,14 @@ def main() -> int:
             result = cmd_alerts_read(payload)
         elif command == "alerts_rescan":
             result = cmd_alerts_rescan(payload)
+        elif command == "alerts_archive":
+            result = cmd_alerts_archive(payload)
+        elif command == "alerts_restore":
+            result = cmd_alerts_restore(payload)
+        elif command == "alerts_delete":
+            result = cmd_alerts_delete(payload)
+        elif command == "alerts_archive_delete":
+            result = cmd_alerts_archive_delete(payload)
         elif command == "task_set":
             result = cmd_task_set(payload)
         elif command == "task_create":
@@ -4320,6 +4793,14 @@ def main() -> int:
             result = cmd_task_update(payload)
         elif command == "task_delete":
             result = cmd_task_delete(payload)
+        elif command == "task_archive":
+            result = cmd_task_archive(payload)
+        elif command == "task_archive_list":
+            result = cmd_task_archive_list(payload)
+        elif command == "task_restore":
+            result = cmd_task_restore(payload)
+        elif command == "task_archive_delete":
+            result = cmd_task_archive_delete(payload)
         elif command == "dashboard":
             result = cmd_dashboard(payload)
         elif command == "due_reminders":

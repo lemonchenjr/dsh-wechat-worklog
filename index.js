@@ -184,6 +184,9 @@ function normalizeConfig(config) {
       enabled: src.alertsEnabled !== false, keywords: legacyAlertKeywords,
       excludeKeywords: legacyAlertExclude, excludeSenders: legacyAlertSenders,
     }),
+    alertArchiveDays: Number.isFinite(Number(src.alertArchiveDays))
+      ? Math.max(0, Math.min(3650, Math.round(Number(src.alertArchiveDays))))
+      : 90,
     todoRulesEnabled: src.todoRulesEnabled !== false,
     todoActionWords: normalizeKeywordList(src.todoActionWords, DEFAULT_TODO_ACTION_WORDS),
     todoExcludeWords: normalizeKeywordList(src.todoExcludeWords, []),
@@ -229,6 +232,11 @@ function normalizeSettings(raw, baseConfig, fillDates = false) {
   const todoExcludeTargets = src.todoExcludeTargets !== undefined
     ? normalizeKeywordList(src.todoExcludeTargets, [])
     : normalizeKeywordList(baseConfig.todoExcludeTargets, []);
+  const archiveDaysRaw = Number(src.alertArchiveDays);
+  const baseArchiveDaysRaw = Number(baseConfig.alertArchiveDays);
+  const alertArchiveDays = Number.isFinite(archiveDaysRaw)
+    ? Math.max(0, Math.min(3650, Math.round(archiveDaysRaw)))
+    : (Number.isFinite(baseArchiveDaysRaw) ? Math.max(0, Math.min(3650, Math.round(baseArchiveDaysRaw))) : 90);
   const backupInterval = Number(src.autoBackupIntervalDays);
   const backupKeep = Number(src.autoBackupKeep);
   return {
@@ -247,6 +255,7 @@ function normalizeSettings(raw, baseConfig, fillDates = false) {
     alertExcludeKeywords,
     alertExcludeSenders,
     alertRules,
+    alertArchiveDays,
     todoRulesEnabled,
     todoActionWords,
     todoExcludeWords,
@@ -290,6 +299,7 @@ function effectiveConfig(baseConfig, settings) {
     alertExcludeKeywords: settings.alertExcludeKeywords,
     alertExcludeSenders: settings.alertExcludeSenders,
     alertRules: settings.alertRules,
+    alertArchiveDays: settings.alertArchiveDays,
     todoRulesEnabled: settings.todoRulesEnabled,
     todoActionWords: settings.todoActionWords,
     todoExcludeWords: settings.todoExcludeWords,
@@ -385,6 +395,12 @@ function validateSettingsPayload(raw) {
     }
   }
   if (raw.alertsEnabled !== undefined && typeof raw.alertsEnabled !== "boolean") throw new Error("alertsEnabled 必须是布尔值");
+  if (raw.alertArchiveDays !== undefined) {
+    const value = Number(raw.alertArchiveDays);
+    if (!Number.isFinite(value) || !Number.isInteger(value) || value < 0 || value > 3650) {
+      throw new Error("提醒自动归档天数必须是 0 到 3650 之间的整数（0=不自动归档）");
+    }
+  }
   if (raw.dingPushEnabled !== undefined && typeof raw.dingPushEnabled !== "boolean") throw new Error("dingPushEnabled 必须是布尔值");
   if (raw.dingPushTime !== undefined && (typeof raw.dingPushTime !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(raw.dingPushTime.trim()))) {
     throw new Error("定时推送时间格式必须是 HH:MM（例如 08:30）");
@@ -1463,6 +1479,7 @@ export function apply(ctx, config) {
           limit: Number(url.searchParams.get("limit") || 20),
           offset: Number(url.searchParams.get("offset") || 0),
           unread_only: url.searchParams.get("unread_only") === "1" || url.searchParams.get("unread_only") === "true",
+          archived_only: url.searchParams.get("archived_only") === "1" || url.searchParams.get("archived_only") === "true",
         };
         const query = url.searchParams.get("query");
         if (query) args.query = query;
@@ -1498,6 +1515,30 @@ export function apply(ctx, config) {
         sendJson(res, 200, result);
       },
     });
+    for (const [path, command, label] of [
+      ["/api/wechat-archive/alerts/archive", "alerts_archive", "POST alerts archive"],
+      ["/api/wechat-archive/alerts/restore", "alerts_restore", "POST alerts restore"],
+      ["/api/wechat-archive/alerts/delete", "alerts_delete", "POST alerts delete"],
+      ["/api/wechat-archive/alerts/archive/delete", "alerts_archive_delete", "POST alert archive delete"],
+    ]) {
+      setRoute(webServer, ctx, {
+        path,
+        methods: ["POST"],
+        label,
+        handler: async (req, res) => {
+          let body;
+          try { body = await readJsonBody(req); } catch (error) {
+            sendJson(res, 400, { ok: false, error: { code: "bad_request", message: String(error?.message || error) } });
+            return;
+          }
+          const args = {};
+          if (Array.isArray(body?.ids)) args.ids = body.ids;
+          if (typeof body?.mode === "string") args.mode = body.mode;
+          const result = await runSidecar(pythonExe, command, args, getEffective(), undefined, 60000);
+          sendJson(res, 200, result);
+        },
+      });
+    }
     setRoute(webServer, ctx, {
       path: "/api/wechat-archive/task",
       methods: ["POST"],
@@ -1521,6 +1562,10 @@ export function apply(ctx, config) {
       handler: async (req, res) => {
         const url = new URL(String(req.url || ""), "http://localhost");
         const args = { days: Number(url.searchParams.get("days") || 30) };
+        for (const key of ["todo_limit", "todo_offset"]) {
+          const value = url.searchParams.get(key);
+          if (value !== null && value !== "" && Number.isFinite(Number(value))) args[key] = Number(value);
+        }
         const target = url.searchParams.get("target");
         if (target) args.target = target;
         const result = await runSidecar(pythonExe, "dashboard", args, getEffective(), undefined, 60000);
@@ -1622,6 +1667,58 @@ export function apply(ctx, config) {
         sendJson(res, 200, result);
       },
     });
+    setRoute(webServer, ctx, {
+      path: "/api/wechat-archive/task/archive",
+      methods: ["GET", "POST"],
+      label: "GET todo archive list / POST todo archive",
+      handler: async (req, res) => {
+        if (req.method === "GET") {
+          const url = new URL(String(req.url || ""), "http://localhost");
+          const args = {
+            limit: Number(url.searchParams.get("limit") || 1000),
+            offset: Number(url.searchParams.get("offset") || 0),
+          };
+          const query = url.searchParams.get("query");
+          if (query) args.query = query;
+          const result = await runSidecar(pythonExe, "task_archive_list", args, getEffective(), undefined, 60000);
+          sendJson(res, 200, result);
+          return;
+        }
+        let body;
+        try { body = await readJsonBody(req); } catch (error) {
+          sendJson(res, 400, { ok: false, error: { code: "bad_request", message: String(error?.message || error) } });
+          return;
+        }
+        const args = {};
+        if (Array.isArray(body?.keys)) args.keys = body.keys;
+        if (typeof body?.mode === "string") args.mode = body.mode;
+        if (body?.days !== undefined && Number.isFinite(Number(body.days))) args.days = Number(body.days);
+        const result = await runSidecar(pythonExe, "task_archive", args, getEffective(), undefined, 120000);
+        sendJson(res, 200, result);
+      },
+    });
+    for (const [path, command, label] of [
+      ["/api/wechat-archive/task/restore", "task_restore", "POST todo restore"],
+      ["/api/wechat-archive/task/archive/delete", "task_archive_delete", "POST todo archive delete"],
+    ]) {
+      setRoute(webServer, ctx, {
+        path,
+        methods: ["POST"],
+        label,
+        handler: async (req, res) => {
+          let body;
+          try { body = await readJsonBody(req); } catch (error) {
+            sendJson(res, 400, { ok: false, error: { code: "bad_request", message: String(error?.message || error) } });
+            return;
+          }
+          const args = {};
+          if (Array.isArray(body?.ids)) args.ids = body.ids;
+          if (typeof body?.mode === "string") args.mode = body.mode;
+          const result = await runSidecar(pythonExe, command, args, getEffective(), undefined, 60000);
+          sendJson(res, 200, result);
+        },
+      });
+    }
     setRoute(webServer, ctx, {
       path: "/api/wechat-archive/report",
       methods: ["POST"],
